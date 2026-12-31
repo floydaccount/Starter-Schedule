@@ -36,6 +36,11 @@ Run only what covers your change, and only at these points, not after every smal
 
 Don't rerun anything that already passed on the same code.
 
+Keep checking in proportion to the change:
+- **Layout, wording and style:** the page tests, and one look at each screen that changed, on a phone and a computer. Don't compare the whole old site with the new one.
+- **A check that takes more than a minute** runs once, at the end of a task, split into parts that run side by side. The Google tests are the exception, because they can't be split.
+- **A big change to the page:** show a rough version that works before building or testing the rest.
+
 - The Google tests share one test Sheet, so never run two at once or while someone is using it.
 - Don't write an imitation of Google's services. Test against the Google test project, as `apps-script/dev/README.md` describes.
 
