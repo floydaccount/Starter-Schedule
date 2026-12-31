@@ -122,6 +122,38 @@ test('course notes', () => {
   assert.deepEqual([merged.days[4].notes.length, merged.days[5].notes.length, merged.days[6].notes.length], [1, 1, 0]);
 });
 
+test('the color of a note\'s cell', () => {
+  const rgb = color => `<fgColor rgb="FF${color}"/>`;
+  const theme = (index, tint) => `<fgColor theme="${index}"${tint === undefined ? '' : ` tint="${tint}"`}/>`;
+  const place = (text, fill, options) => {
+    const {days, checks} = readMonth({14: {notes: {text, fill}}}, options);
+    return [days[13].notes[0].courses.join('+'), checks.length];
+  };
+  const both = 'Links+Harbor';
+  const cases = [
+    ['Harbor', rgb('00B0F0'), theme(4), theme(4, 0.8), theme(4, 0.4), theme(8, 0.6), theme(8, -0.25), rgb('0000FF')],
+    ['Links', rgb('00B050'), rgb('92D050'), theme(9), theme(9, 0.8), theme(9, 0.4), theme(9, -0.5)],
+    [both, rgb('FFFF00'), rgb('FFC000'), rgb('FF0000'), rgb('7030A0'), rgb('FFFFFF'), rgb('000000'), rgb('808080'), rgb('FDFEFF'), theme(0), theme(1), theme(2, -0.1), theme(3), theme(7, 0.8), theme(4, 1), theme(9, -1), theme(99), '<fgColor indexed="64"/>', '<fgColor auto="1"/>', '<fgColor rgb="blue"/>', '']
+  ];
+  for (const [course, ...fills] of cases) for (const fill of fills) assert.deepEqual(place('Pro-Am', fill), [course, 0], course + ' ' + fill);
+
+  const blue = rgb('00B0F0'), green = theme(9, 0.6);
+  assert.deepEqual([place('H- Late', blue), place('Links late', green), place('H/L- Late', blue)], [['Harbor', 0], ['Links', 0], [both, 0]]);
+  assert.deepEqual([place('L- Late', blue), place('Late-H', green), place('Links late', blue)], [['Links', 1], ['Harbor', 1], ['Links', 1]], 'the text wins, with a check');
+  assert.equal(readMonth({14: {notes: {text: 'Links late', fill: blue}}}).checks[0].message, 'Mar 14: the note "Links late" is in the color for Harbor, but it says Links, so it goes on Links.');
+  assert.deepEqual([place('Ben B Float', green), place('Ben B Float', rgb('FFFF00'))], [['Links', 0], ['Harbor', 0]], 'a float without a course color goes where the person works');
+  assert.deepEqual(readDay({harbor: 'Closed', notes: {text: 'Dinner', fill: blue}}).day.notes[0].courses, ['Harbor']);
+  const merged = readMonth({5: {notes: {text: 'Two day event', fill: blue}}}, {merges: ['E8:E9']});
+  assert.deepEqual(merged.days.slice(4, 6).map(d => d.notes[0].courses), [['Harbor'], ['Harbor']]);
+
+  // Styles or a theme that are missing or odd never stop an upload.
+  for (const odd of [null, '', '<x/>', '<styleSheet><fills>', '<styleSheet><fills/><cellXfs/></styleSheet>', '<theme><clrScheme><dk1/></clrScheme></theme>']) {
+    assert.deepEqual(place('Pro-Am', blue, {parts: {'xl/styles.xml': odd}}), [both, 0], 'styles: ' + odd);
+    assert.deepEqual(place('Pro-Am', green, {parts: {'xl/theme/theme1.xml': odd}}), [both, 0], 'theme: ' + odd);
+  }
+  assert.deepEqual(place('Pro-Am', blue, {parts: {'xl/theme/theme1.xml': null}}), ['Harbor', 0], 'a plain color needs no theme');
+});
+
 test('days, dates and weekdays', () => {
   const messages = (days, options) => readMonth(days, options).problems.map(p => p.message);
   assert.deepEqual(messages({14: {missing: true}}), ['Mar 14 is missing from the March tab.']);
@@ -223,7 +255,7 @@ test('the starter list is seeded without nicknames', () => {
 
 test('only the live files can be uploaded by clasp', () => {
   const lines = fs.readFileSync(path.join(__dirname, '../.claspignore'), 'utf8').split(/\r?\n/).filter(Boolean);
-  assert.deepEqual(lines, ['**/**', '!appsscript.json', '!Code.js', '!Xlsx.js', '!Parser.js', '!Upload.js']);
+  assert.deepEqual(lines, ['**/**', '!appsscript.json', '!Code.js', '!Xlsx.js', '!Parser.js', '!Upload.js', '!Names.js']);
 });
 
 // ---------- The real workbooks, when they are on this computer ----------
@@ -246,12 +278,16 @@ function replay(file, month, year, leaveOut, answers = {names: {}}) {
 }
 const flat = (list, ...keys) => list.map(item => keys.map(k => item[k]).join('|').toLowerCase()).sort();
 
-realTest('December 2026 and January 2027 match the live site exactly', () => {
-  for (const [month, year, shifts, notes] of [['December', 2026, 104, 16], ['January', 2027, 100, 21]]) {
+realTest('December 2026 and January 2027 match the live site, apart from the notes placed by color', () => {
+  // The site had these days' notes on both courses, because uploads used to ignore the color.
+  const oneCourse = {December: {5: 'Links', 8: 'Links', 21: 'Harbor', 22: 'Links', 31: 'Links'}, January: {3: 'Harbor', 4: 'Links', 23: 'Harbor', 24: 'Links'}};
+  for (const [month, year, shifts, notes] of [['December', 2026, 104, 11], ['January', 2027, 100, 17]]) {
+    const placed = oneCourse[month];
     const {result, next, current, changes} = replay('workbook.xlsx', month, year);
-    assert.deepEqual([next.shifts.length, next.notes.length, result.problems, result.unknownNames, changes], [shifts, notes, [], [], []]);
+    assert.deepEqual([next.shifts.length, next.notes.length, result.problems, result.unknownNames, result.checks.filter(c => c.message.includes('color')), changes.length], [shifts, notes, [], [], [], Object.keys(placed).length]);
     assert.deepEqual(next.shifts.map(s => Object.values(s).join('|')).sort(), current.shifts.map(s => Object.values(s).join('|')).sort());
-    assert.deepEqual(flat(next.notes, 'day', 'course', 'note'), flat(current.notes, 'day', 'course', 'note'));
+    const corrected = current.notes.filter(n => !placed[n.day] || n.course === placed[n.day]);
+    assert.deepEqual(flat(next.notes, 'day', 'course', 'note'), flat(corrected, 'day', 'course', 'note'));
   }
 });
 
@@ -265,7 +301,7 @@ realTest('a name missing from the starter list is asked about', () => {
   const unknown = replay('workbook.xlsx', 'January', 2027, only.name);
   assert.deepEqual(unknown.result.unknownNames, [{name: only.name, days: [Number(only.date.split(' ')[1])]}]);
   const answered = replay('workbook.xlsx', 'January', 2027, only.name, {names: {[only.name]: {newStarter: true}}});
-  assert.deepEqual([answered.result.unknownNames, answered.changes], [[], []]);
+  assert.deepEqual([answered.result.unknownNames, answered.changes.filter(c => !c.includes(': the note '))], [[], []]);
 });
 
 // The spec lists how each of these months differs from the live site. The list names people, so only its

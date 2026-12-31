@@ -36,13 +36,16 @@ function zip(files) {
 const escape = text => String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 // sheets: [{name, rows: [[cell, ...]], merges: ['E4:E5']}]
-// A cell is a string, a number, null, or {rich: ['a', 'b']}, {inline: 'text'} or {formula: 'A1', value: 'text' or 5}.
-function makeWorkbook(sheets, {date1904 = false} = {}) {
+// A cell is a string, a number, null, or {rich: ['a', 'b']}, {inline: 'text'} or {formula: 'A1', value: 'text' or 5},
+// or {text: 'a', fill: '<fgColor .../>'} for a cell with a background. parts replaces files in the workbook, or removes them (null).
+function makeWorkbook(sheets, {date1904 = false, parts = {}} = {}) {
+  const fills = [];
   const strings = [];
   const shared = xml => strings.push(xml) - 1;
   const cell = (value, ref) => {
     if (value === null || value === undefined) return '';
     if (typeof value === 'number') return `<c r="${ref}"><v>${value}</v></c>`;
+    if (value.fill !== undefined) return `<c r="${ref}" s="${fills.push(value.fill) + 1}" t="s"><v>${shared(`<t>${escape(value.text)}</t>`)}</v></c>`;
     if (value.inline !== undefined) return `<c r="${ref}" t="inlineStr"><is><t>${escape(value.inline)}</t></is></c>`;
     if (value.formula !== undefined) return `<c r="${ref}"${typeof value.value === 'string' ? ' t="str"' : ''}><f>${escape(value.formula)}</f><v>${escape(value.value)}</v></c>`;
     const xml = value.rich
@@ -59,6 +62,13 @@ function makeWorkbook(sheets, {date1904 = false} = {}) {
   files['xl/workbook.xml'] = `<?xml version="1.0"?><workbook xmlns="m" xmlns:r="r"><workbookPr${date1904 ? ' date1904="1"' : ''}/><sheets>${sheets.map((s, i) => `<sheet name="${escape(s.name)}" sheetId="${i + 7}" r:id="rId${i + 1}"/>`).join('')}</sheets></workbook>`;
   files['xl/_rels/workbook.xml.rels'] = `<?xml version="1.0"?><Relationships>${sheets.map((s, i) => `<Relationship Id="rId${i + 1}" Type="worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}</Relationships>`;
   files['xl/sharedStrings.xml'] = `<?xml version="1.0"?><sst>${strings.map(xml => `<si>${xml}</si>`).join('')}</sst>`;
+  // Styles 0 and 1 have no color; each colored cell has its own.
+  files['xl/styles.xml'] = `<?xml version="1.0"?><styleSheet xmlns="m"><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>${fills.map(fill => `<fill><patternFill patternType="solid">${fill}<bgColor indexed="64"/></patternFill></fill>`).join('')}</fills><cellStyleXfs><xf fillId="1"/></cellStyleXfs><cellXfs><xf fillId="0"/><xf fillId="1"/>${fills.map((fill, i) => `<xf fillId="${i + 2}" applyFill="1"><alignment/></xf>`).join('')}</cellXfs></styleSheet>`;
+  files['xl/theme/theme1.xml'] = `<?xml version="1.0"?><a:theme xmlns:a="a"><a:themeElements><a:clrScheme name="Office"><a:dk1><a:sysClr val="windowText" lastClr="000000"/></a:dk1><a:lt1><a:sysClr val="window" lastClr="FFFFFF"/></a:lt1>${Object.entries({dk2: '44546A', lt2: 'E7E6E6', accent1: '4472C4', accent2: 'ED7D31', accent3: 'A5A5A5', accent4: 'FFC000', accent5: '5B9BD5', accent6: '70AD47'}).map(([name, color]) => `<a:${name}><a:srgbClr val="${color}"/></a:${name}>`).join('')}</a:clrScheme></a:themeElements></a:theme>`;
+  for (const [name, text] of Object.entries(parts)) {
+    if (text === null) delete files[name];
+    else files[name] = text;
+  }
   return zip(files);
 }
 

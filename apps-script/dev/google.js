@@ -42,6 +42,7 @@ async function push() {
   write('Upload.js', replaceOnce(ownSheet(read('Upload.js')), 'LOCK_WAIT_MS = 25000', 'LOCK_WAIT_MS = 1500'));
   write('Xlsx.js', read('Xlsx.js'));
   write('Parser.js', read('Parser.js'));
+  write('Names.js', read('Names.js'));
   write('TestHooks.js', `var TEST_PASSWORD_ = ${JSON.stringify(PASSWORD)};\nvar PUSHED_ = '${version}';\n` + fs.readFileSync(path.join(__dirname, 'TestHooks.js'), 'utf8'));
 
   const fixtures = fixturesFolder();
@@ -64,11 +65,14 @@ async function push() {
   clasp('update-deployment', deploymentId, '-d', 'test');
   fs.rmSync(folder, {recursive: true});
 
-  // For a while after a push, Google answers some requests from the old copy.
+  // For a while after a push, Google answers some requests from the old copy, even after a few new answers.
+  // So wait for five good rounds in a row.
   const giveUp = Date.now() + 90000;
+  let good = 0;
   while (true) {
     const answers = await Promise.all(Array.from({length: 6}, () => hook('version').catch(() => null)));
-    if (answers.every(answer => answer === version)) return;
+    good = answers.every(answer => answer === version) ? good + 1 : 0;
+    if (good === 5) return;
     if (Date.now() > giveUp) throw new Error('Google is still serving the old copy. Wait a minute before testing.');
   }
 }
@@ -95,11 +99,11 @@ const HEADERS = {
   Requests: ['Name', 'Month', 'Day', 'Timestamp', 'Year']
 };
 
-// The Sheet as it was on Dec 31, optionally without one month, or an empty one if the files are not here
+// The Sheet as it will be once January to June 2026 are in it (1,363 shifts), optionally without one month, or an empty one if the files are not here
 function realTabs(leaveOut) {
   const fixtures = fixturesFolder();
   const read = name => JSON.parse(fs.readFileSync(path.join(fixtures, 'live', name), 'utf8'));
-  const shifts = fixtures ? fs.readdirSync(path.join(fixtures, 'live')).filter(f => f !== 'notes.json').flatMap(f => read(f).entries) : [];
+  const shifts = fixtures ? fs.readdirSync(path.join(fixtures, 'live')).filter(f => f !== 'notes.json').flatMap(f => read(f).entries).concat(JSON.parse(fs.readFileSync(path.join(fixtures, 'jan-jun-2026.json'), 'utf8')).entries) : [];
   const notes = fixtures ? read('notes.json').notes : [];
   const keep = item => `${item.month} ${item.year}` !== leaveOut;
   return {

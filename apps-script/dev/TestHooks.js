@@ -48,6 +48,8 @@ function reset_(tabs) {
   Object.keys(tabs).forEach(function(name) {
     var sheet = ss.getSheetByName(name) || ss.insertSheet(name, ss.getSheets().length);
     sheet.clear();
+    // clear() leaves number formats behind, and a column formatted as dates would turn years into dates.
+    sheet.getRange(1, 1, sheet.getMaxRows(), sheet.getMaxColumns()).setNumberFormat('General');
     writeRows(sheet, tabs[name], 0);
   });
   PropertiesService.getScriptProperties().setProperties({ADMIN_PASSWORD: TEST_PASSWORD_, SHEET_ID: 'the test Sheet'});
@@ -59,10 +61,10 @@ function reset_(tabs) {
 function withBrokenWrite_(request, n, when, forGood) {
   var realWrite = writeRows;
   var count = 0;
-  writeRows = function(sheet, rows, oldCount) {
+  writeRows = function(sheet, rows, oldCount, yearColumn) {
     count++;
     if ((count === n && when === 'before') || (count > n && forGood)) throw new Error('broken on purpose');
-    realWrite(sheet, rows, oldCount);
+    realWrite(sheet, rows, oldCount, yearColumn);
     if (count === n) { SpreadsheetApp.flush(); throw new Error('broken on purpose'); }
   };
   try {
@@ -72,10 +74,11 @@ function withBrokenWrite_(request, n, when, forGood) {
   }
 }
 
-// The same shifts and notes, in any order
-function sameRows_(a, b) {
-  return ['Assigned Schedule', 'Course Notes'].every(function(name) {
-    function sorted(tabs) { return tabs[name].map(function(row) { return JSON.stringify(row); }).sort().join(); }
+// The same rows in any order, looking only at each tab's first columns: {tab: how many}
+function sameRows_(a, b, columns) {
+  columns = columns || {'Assigned Schedule': 7, 'Course Notes': 5};
+  return Object.keys(columns).every(function(name) {
+    function sorted(tabs) { return tabs[name].slice(1).map(function(row) { return JSON.stringify(fitWidth(row, columns[name]).slice(0, columns[name])); }).sort().join(); }
     return sorted(a) === sorted(b);
   });
 }
@@ -94,6 +97,18 @@ var TESTS_ = {
     if (body.value === null) properties.deleteProperty(body.name);
     else properties.setProperty(body.name, body.value);
     return true;
+  },
+
+  // Formats a whole column as dates, which is how a year typed as 2026 turns into a day in 1905.
+  formatAsDates: function(body) {
+    var sheet = sheet_().getSheetByName(body.tab);
+    sheet.getRange(1, body.column, sheet.getMaxRows(), 1).setNumberFormat('M/d/yyyy');
+    return sheet.getDataRange().getValues();
+  },
+
+  // Runs a password request and gives the real error, which the page never sees.
+  explain: function(body) {
+    try { return PASSWORD_ACTIONS[body.request.action](body.request); } catch (err) { return err.stack; }
   },
 
   // Holds the save lock, as another save would.
@@ -129,10 +144,10 @@ var TESTS_ = {
       reset_(body.tabs);
       var before = contents_();
       var reply = withBrokenWrite_(body.request, n, 'after', true);
-      var result = {write: n, code: reply.code, message: reply.message, monthUnchanged: sameRows_(contents_(), before)};
+      var result = {write: n, code: reply.code, message: reply.message, monthUnchanged: sameRows_(contents_(), before, body.columns)};
       if (reply.code === 'PARTIAL') {
         result.undo = JSON.parse(handleUpload(body.undo).getContent()).status;
-        result.undone = sameRows_(contents_(), before);
+        result.undone = sameRows_(contents_(), before, body.columns);
       }
       return result;
     });
