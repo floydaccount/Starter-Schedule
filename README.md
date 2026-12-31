@@ -24,8 +24,18 @@ You need the Excel workbook you already keep, with one tab per month. There is n
 - The month and year come from the title at the top of the tab, such as `January 2027 SCHEDULE`. The year in the date cells is ignored.
 - Each course cell lists people and shifts separated by commas: `Pat S 7-3, Lee M 9-6`.
 - A shift that starts at 7:00 is the Early shift. Anything later is the Late shift.
-- A course note goes on the course it names, or on both if it doesn't name one. Starting a note with `H-`, `L-` or `H/L-` sets the course.
+- A course note goes on the course it names. If it doesn't name one, the color of its cell decides: green for Links, blue for Harbor. With neither, it goes on both. Starting a note with `H-`, `L-` or `H/L-` also sets the course.
 - Nicknames and common misspellings are kept in the Google Sheet's **Starters** tab, where they can be edited.
+
+## Cleaning up names
+
+Use this when the same person is in the schedule under two spellings.
+
+1. In the **Scheduler** tab, press **Clean Up Names** and type the upload password.
+2. For each pair the site suggests, say whether they are the same person or different people. Skip any you aren't sure of. **All names** is for correcting any other spelling.
+3. Press **See What Will Change**, then **Save**. Every month changes, and the next Excel upload uses the new names too.
+
+**Undo** puts back the last change. **Things to check** lists possible mistakes in the schedule, such as someone on both courses on one day.
 
 ## How it works
 
@@ -38,7 +48,7 @@ flowchart LR
 
 - **The website** is plain HTML, CSS and JavaScript modules. There is no build step: GitHub Pages serves the files exactly as they are in `main`.
 - **Apps Script** reads the workbook, checks it, and is the only thing that writes to the Sheet.
-- **The Google Sheet** holds the schedule, course notes, day-off requests, starter names and upload backups. January to June 2026 are the exception: they are stored in the website itself, in `js/schedule-2026.js`.
+- **The Google Sheet** holds the schedule, course notes, day-off requests, starter names, upload backups and the last name change.
 
 | Folder or file | What it is |
 |---|---|

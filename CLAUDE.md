@@ -44,7 +44,7 @@ node --test apps-script/dev/google.test.js      # saving and undo on a Google te
 
 ## The script
 
-- `Code.js` answers the page's requests, `Upload.js` previews, saves and undoes uploads, `Parser.js` holds the schedule rules, and `Xlsx.js` reads the Excel file.
+- `Code.js` answers the page's requests, `Upload.js` previews, saves and undoes uploads, `Names.js` does the same for Clean Up Names, `Parser.js` holds the schedule rules, and `Xlsx.js` reads the Excel file.
 - A new script file also has to be listed in `apps-script/.claspignore`, or it is never uploaded.
 - Everything that changes the Sheet takes the script lock, so two saves can't mix.
 - Update the script before the page when a change needs both. Always update the existing deployment, because a new one gets a new address.
