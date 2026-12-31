@@ -72,10 +72,7 @@ export function dayNotes(list){
 // The same as lines filled with the course's color, or half green and half blue for both
 const flag='<svg class="flag" viewBox="0 0 16 20" aria-hidden="true"><path d="M3 19V2l11 4-11 5"/></svg>';
 export function noteLines(list){
-  return dayNotes(list).map(({text,course})=>{
-    const named=course && !text.toLowerCase().includes(course.toLowerCase());
-    return `<p class="note ${course?esc(course.toLowerCase()):'both'}">${flag}<span>${course?'':'<span class="sr">Links and Harbor: </span>'}${named?esc(course)+': ':''}${esc(text)}</span></p>`;
-  }).join('');
+  return dayNotes(list).map(({text,course})=>`<p class="note ${course?esc(course.toLowerCase()):'both'}">${flag}<span><span class="sr">${esc(course||'Links and Harbor')}: </span>${esc(text)}</span></p>`).join('');
 }
 
 // Who works on one day: Links first, then Harbor, a line for each shift. "o" can hold who (stands out, the others fade),

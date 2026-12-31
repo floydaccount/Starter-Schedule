@@ -9,13 +9,14 @@ import { myShifts, whoAreYou } from './view-my.js';
 import { editSchedule, notesList, schedule } from './view-schedule.js';
 
 const $=id=>document.getElementById(id), PASSWORDS={wilddunes:'starter', schedule:'admin'}, ME='starter-schedule|me', ask=$('ask');
-const TABS={starter:{my:'My Shifts', schedule:'Schedule', off:'Days Off', hours:'Hours'}, admin:{schedule:'Schedule', edit:'Edit<span class="only-wide"> Schedule</span>', off:'Days Off', hours:'Hours', tools:'Tools'}};
+// What only one login has comes first, so Schedule, Days Off and Hours are in the same place for everyone
+const BOTH={schedule:'Schedule', off:'Days Off', hours:'Hours'}, TABS={starter:{my:'My Shifts', ...BOTH}, admin:{tools:'Tools', edit:'Edit Schedule', ...BOTH}};
 
 // ---- drawing ----
 const soon=title=>`<div class="small"><h1>${title}</h1><p class="empty">Not in this trial version yet.</p></div>`;
 const SCREENS={
   my:()=>ui.who?myShifts():whoAreYou(), schedule, edit:editSchedule, hours:hoursView, off:()=>soon('Days Off'),
-  tools:()=>soon('Tools')+'<p class="foot"><button class="link" data-act="signOut">Sign out</button></p>'
+  tools:()=>soon('Tools')
 };
 const shown={}; // what each part of the page holds now. Drawing the same again would close a list that is open
 function put(id, html){ if(shown[id]!==html){ shown[id]=html; $(id).innerHTML=html; return true; } }
@@ -24,7 +25,8 @@ function draw(){
   if(!ui.role) return;
   const had=document.activeElement, id=had && $('screen').contains(had) && had.id, wrap=$('hours-wrap'), left=wrap && wrap.scrollLeft;
   drawMonth(); drawStatus(); drawSave();
-  put('tabs',Object.entries(TABS[ui.role]).map(([k,v])=>`<button data-act="tab" data-tab="${k}"${k===ui.tab?' class="on" aria-current="page"':''}>${v}</button>`).join(''));
+  put('tabs',Object.entries(TABS[ui.role]).map(([k,v])=>`<button data-act="tab" data-tab="${k}" data-name="${v}"${k===ui.tab?' class="on" aria-current="page"':''}>${v.replace(' Schedule','<span class="only-wide"> Schedule</span>')}</button>`).join(''));
+  $('tabs').className=ui.role; document.body.dataset.screen=ui.tab;
   if(put('screen',SCREENS[ui.tab]()) && id && $(id)) $(id).focus({preventScroll:true});
   if($('hours-wrap') && wrap && shown.at===ui.year+ui.month) $('hours-wrap').scrollLeft=left; // sorting doesn't slide a phone back
   shown.at=ui.year+ui.month;
@@ -106,6 +108,11 @@ function leaving(then, stays){
   after=then;
   open(`<h2>${esc(copy.month)} has ${n===1?'1 change that isn’t':n+' changes that aren’t'} saved.</h2><button class="btn" data-act="askSave">Save ${esc(copy.month)}</button><button class="btn plain" data-act="askThrow">Throw ${n===1?'it':'them'} away</button><button class="btn plain" data-act="closeAsk">Stay here</button>`);
 }
+// Pressing outside a box closes it like Cancel. The press has to start there too, so selecting text doesn't close it
+let began=false;
+const outside=e=>{ const r=ask.getBoundingClientRect(); return e.target===ask && (e.clientX<r.left || e.clientX>r.right || e.clientY<r.top || e.clientY>r.bottom); };
+ask.addEventListener('pointerdown',e=>{ began=outside(e); });
+ask.addEventListener('click',e=>{ if(began && outside(e) && !ui.clash.length) ask.close(); });
 ask.addEventListener('cancel',e=>{ if(ui.clash.length) e.preventDefault(); }); // each clash needs an answer
 ask.addEventListener('close',()=>draw());
 window.addEventListener('beforeunload',e=>{ if(changes() || copy.saving) e.preventDefault(); });

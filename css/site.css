@@ -4,7 +4,8 @@
 *{box-sizing:border-box;margin:0;padding:0;}
 [hidden]{display:none !important;}
 html{-webkit-text-size-adjust:100%;}
-body{font:18px/1.45 Georgia,serif;background:var(--cream);color:var(--ink);}
+body{--page:var(--cream);--cell:var(--card);--strip:var(--green);font:18px/1.45 Georgia,serif;background:var(--page);color:var(--ink);}
+body[data-screen=edit]{--page:#ecd9a2;--cell:#fff9e8;--strip:#6a5212;} /* the scheduler sees at once that this is where changes are made */
 button,input,select{font:inherit;color:inherit;}
 button{background:none;border:0;cursor:pointer;min-height:48px;}
 button:disabled{cursor:default;}
@@ -34,25 +35,25 @@ input:not([type=checkbox]){width:100%;min-height:50px;padding:8px 12px;border:2p
 header{position:sticky;top:0;z-index:10;background:var(--green);color:var(--gold-pale);height:var(--head);display:flex;align-items:center;justify-content:center;}
 .brand{display:none;font-size:20px;font-weight:bold;}
 .month{display:flex;align-items:center;} .month button{min-width:48px;height:var(--head);} #earlier,#later{font-size:32px;line-height:1;} .month button:disabled{opacity:.3;} #today{text-decoration:underline;text-underline-offset:3px;padding:0 6px;}
-#month{background-color:var(--green);color:var(--gold-pale);border-color:var(--gold);font-weight:bold;font-size:19px;}
-#tabs{position:fixed;left:0;right:0;bottom:0;z-index:30;height:var(--tabs);background:var(--green);display:flex;}
-#tabs button{flex:1;color:var(--gold-pale);font-size:17px;white-space:nowrap;} #tabs button:first-child:nth-last-child(5),#tabs button:first-child:nth-last-child(5) ~ button{font-size:15px;} #tabs .on{background:var(--gold-pale);color:var(--green);font-weight:bold;}
+#month{width:216px;background-color:var(--green);color:var(--gold-pale);border-color:var(--gold);font-weight:bold;font-size:19px;}
+#tabs{position:fixed;left:0;right:0;bottom:0;z-index:30;height:var(--tabs);background:var(--green);display:grid;grid-template-columns:34fr 22fr 22fr 22fr;} #tabs.admin{grid-template-columns:17fr 17fr 22fr 22fr 22fr;}
+#tabs button{min-width:0;color:var(--gold-pale);font-size:16px;white-space:nowrap;} #tabs .on{background:var(--gold-pale);color:var(--green);font-weight:bold;}
 #app{padding-bottom:calc(var(--tabs) + 8px);} .has-bar #app{padding-bottom:calc(var(--tabs) + 116px);}
 #status{position:fixed;top:calc(var(--head) + 6px);left:50%;transform:translateX(-50%);z-index:9;background:var(--gold-pale);padding:4px 14px;font-size:16px;white-space:nowrap;pointer-events:none;} #status.bad{position:static;transform:none;white-space:normal;pointer-events:auto;}
 
 /* The month: on a phone a line of shifts for each day, Links left and Harbor right */
-.page{padding:0 8px;} .bar{display:flex;flex-wrap:wrap;align-items:center;gap:0 14px;padding:6px 0;margin:0;} .how{color:var(--green);} .needs{color:var(--red);} .needs .link{color:inherit;min-height:40px;} .bar select{max-width:210px;} .hrs{font-size:21px;color:var(--green);}
+.page{padding:0 8px;} .bar{display:flex;flex-wrap:wrap;align-items:center;gap:0 14px;padding:6px 0;margin:0;} .needs{color:var(--red);} .needs .link{color:inherit;min-height:40px;} .bar select{width:150px;} .hrs{font-size:21px;color:var(--green);}
 .key{margin-left:auto;font-size:16px;} .key i{display:inline-block;width:14px;height:14px;margin:0 4px 0 12px;vertical-align:-1px;background:var(--links);} .key .harbor{background:var(--harbor);}
-.heads{display:grid;grid-template-columns:46px 1fr 1fr;gap:4px;position:sticky;top:var(--head);z-index:4;background:var(--cream);font-size:16px;padding:2px 0;}
+.heads{display:grid;grid-template-columns:46px 1fr 1fr;gap:4px;position:sticky;top:var(--head);z-index:4;background:var(--page);font-size:16px;padding:2px 0;}
 .cal .dow,.blank{display:none;}
 .day{display:grid;grid-template:"d n" auto "d c" auto "p c" 1fr/46px minmax(0,1fr);border-top:1px solid var(--rule);padding:4px 0;scroll-margin-top:calc(var(--head) + 28px);}
-.day h3{grid-area:d;font-size:16px;line-height:1.2;} .wd{display:block;font-weight:normal;} .day.today{background:var(--gold-pale);} .day.today .wd{font-weight:bold;}
+.day h3{grid-area:d;font-size:16px;line-height:1.2;} .wd{display:block;font-weight:normal;} .day.today{background:var(--gold-pale);box-shadow:inset 0 0 0 2px var(--green);} .day.today .wd{font-weight:bold;}
 .notes{grid-area:n;} .day .crew{grid-area:c;} .off{font-size:16px;line-height:1.3;color:var(--soft);} .plus{grid-area:p;align-self:end;justify-self:start;width:40px;min-height:40px;font-size:24px;line-height:1;color:var(--links);}
 .note{font-size:16px;line-height:1.2;display:flex;gap:5px;width:fit-content;max-width:100%;padding:0 6px 1px 4px;} .note + .note{margin-top:2px;} .note.links{background:#cde5d0;} .note.harbor{background:#c9d9f0;} .note.both{background:linear-gradient(100deg,#cde5d0 50%,#c9d9f0 50%);} .flag{width:11px;height:15px;margin-top:3px;fill:var(--red);stroke:var(--ink);stroke-width:1.4;flex:none;}
 .crew{display:grid;grid-template-columns:1fr 1fr;gap:4px;} .crew > div{display:grid;gap:3px;align-content:start;min-width:0;}
 .s{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:0 6px;width:100%;min-height:0;padding:1px 6px;text-align:left;font-size:17px;line-height:1.35;border-left:5px solid;overflow-wrap:anywhere;}
 .s.links{border-color:var(--links);background:#e2eee3;} .s.harbor{border-color:var(--harbor);background:#e0e8f4;} button.s:hover:not(:disabled),.plus:hover:not(:disabled){box-shadow:inset 0 0 0 2px var(--green);}
-.s.me{color:#fff;} .s.me.links{background:var(--links);} .s.me.harbor{background:var(--harbor);} .s.dim{background:none;color:#6d7168;border-color:var(--rule);} .s.dim b{font-weight:normal;}
+.s.me{color:#fff;} .s.me.links{background:var(--links);} .s.me.harbor{background:var(--harbor);} .s.dim{background:none;color:#62665d;border-color:var(--rule);} .s.dim b{font-weight:normal;}
 .s.open{background:var(--card);color:var(--red);border-color:var(--red);box-shadow:inset 0 0 0 1px var(--red);} .s.changed{outline:2px dashed var(--ink);outline-offset:-2px;}
 .edit .s{min-height:40px;align-items:center;}
 
@@ -68,7 +69,7 @@ dialog{margin:auto;border:2px solid var(--green);background:var(--card);color:va
 .change{display:flex;justify-content:space-between;align-items:center;gap:12px;border-bottom:1px solid var(--rule);padding:8px 0;} .change .btn{flex:none;}
 
 /* The month's course notes as a list */
-.note-list{width:100%;border-collapse:collapse;} .note-list th,.note-list td{padding:5px 10px 5px 0;border-bottom:2px solid var(--card);text-align:left;vertical-align:top;} .note-list th{padding-left:10px;white-space:nowrap;} .note-list .links > *{background:#cde5d0;} .note-list .harbor > *{background:#c9d9f0;} .note-list .both > :nth-child(-n+2){background:#cde5d0;} .note-list .both > :last-child{background:#c9d9f0;}
+.note-list{width:100%;border-collapse:collapse;} .note-list th,.note-list td{padding:5px 10px;border-bottom:2px solid var(--card);text-align:left;vertical-align:top;} .note-list th{white-space:nowrap;} .note-list .links > *{background:#cde5d0;} .note-list .harbor > *{background:#c9d9f0;} .note-list .both > :nth-child(-n+2){background:#cde5d0;} .note-list .both > :last-child{background:#c9d9f0;}
 .note-list + .buttons{position:sticky;bottom:-18px;background:var(--card);padding:8px 0 18px;margin-bottom:-18px;} .bar .btn{padding:4px 14px;min-height:44px;font-weight:normal;}
 
 /* Hours: hours lined up on the right, shifts smaller after them, and more green for more hours. Names and headings stay in view */
@@ -86,16 +87,18 @@ dialog{margin:auto;border:2px solid var(--green);background:var(--card);color:va
 @media (min-width:1000px){
   :root{--tabs:0px;}
   .only-wide{display:revert;} .only-phone{display:none;}
-  header{justify-content:space-between;padding-left:12px;} #tabs{position:static;height:var(--head);} #tabs button,#tabs button:first-child:nth-last-child(5),#tabs button:first-child:nth-last-child(5) ~ button{flex:none;padding:0 16px;font-size:18px;height:100%;}
+  html{overflow-y:scroll;} /* so nothing moves sideways between a short page and a long one */
+  header{justify-content:flex-start;padding:0 12px;} header > .link{color:var(--gold-pale);margin-left:14px;font-size:16px;white-space:nowrap;}
+  #tabs,#tabs.admin{position:static;height:var(--head);display:flex;margin-left:auto;} #tabs button{padding:0 14px;font-size:18px;height:100%;} #tabs button::after{content:attr(data-name);display:block;height:0;overflow:hidden;visibility:hidden;font-weight:bold;} /* keeps room for the bold name, so the tabs don't move */
   #app{padding-bottom:0;} .page{padding:0 12px;} .has-bar #app{padding-bottom:70px;}
-  .cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));grid-template-rows:min-content;min-height:calc(100vh - var(--head) - 66px);background:var(--card);border:solid var(--rule);border-width:0 0 1px 1px;}
-  .cal .dow{display:block;background:var(--green);color:var(--gold-pale);font-size:16px;padding:2px 8px;} .blank{display:block;background:var(--cream);border:solid var(--rule);border-width:0 1px 0 0;}
+  .cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));grid-template-rows:min-content;min-height:calc(100vh - var(--head) - 66px);background:var(--cell);border:solid var(--rule);border-width:0 0 1px 1px;}
+  .cal .dow{display:block;background:var(--strip);color:var(--gold-pale);font-size:16px;padding:2px 8px;} .blank{display:block;background:var(--page);border:solid var(--rule);border-width:0 1px 0 0;}
   .day{grid-template:"d n p" auto "c c c" 1fr/auto minmax(0,1fr) auto;column-gap:8px;border:solid var(--rule);border-width:0 1px 1px 0;padding:1px 5px 4px;} .wd{display:none;} .day h3{font-size:19px;padding-top:2px;}
   .notes{align-self:center;} .plus{align-self:start;width:28px;min-height:24px;} .cal .crew{grid-template-columns:1fr;gap:2px;align-content:start;} .cal .crew > div{gap:2px;} .cal .s{min-height:0;padding-block:0;line-height:1.28;}
   .now{margin:0;} .hours th,.hours td{height:30px;} .hours thead button{min-height:34px;} .hours .total{position:sticky;right:0;z-index:1;} .hours thead .total,.hours tfoot .total{z-index:3;}
 }
+@media (min-width:1280px){ .brand{display:block;width:185px;} }
 @media (min-width:1200px){ /* room for the next shift and today beside the month, so it all fits without scrolling */
-  .brand{display:block;}
   .my{display:grid;grid-template:"m next" auto "m now" auto "m sum" auto "m foot" 1fr/minmax(0,1fr) 270px;gap:0 14px;padding-top:10px;padding-bottom:10px;}
   .next{grid-area:next;padding-top:0;} .now{grid-area:now;padding:10px;} .now .crew{grid-template-columns:1fr;} .sum{grid-area:sum;padding-top:14px;} .foot{grid-area:foot;align-self:end;text-align:left;} .the-month{grid-area:m;} .my .cal{min-height:calc(100vh - var(--head) - 20px);} .my .key{margin:4px 0;} .my .key i:first-child{margin-left:0;}
 }

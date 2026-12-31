@@ -20,5 +20,5 @@ export function myShifts(){
     +(next?`<p class="big">${esc(when(next))}, ${esc(next.shift)}</p><p class="sub"><b class="${next.course.toLowerCase()}">${esc(next.course+' '+next.slot)}</b>, ${esc(short(next.y,next.month,next.d))}</p>${noteLines(notesOf(next.y,next.month,next.d).filter(n=>n.course===next.course))}`:'<p class="sub">None coming up</p>')
   +`</section><section class="now"><h2>Today, ${esc(short(t.year,t.month,t.day))}</h2>${noteLines(notesOf(t.year,t.month,t.day))}${crew(today,t.year,t.month,t.day,{})}</section>
   <section class="sum"><h2>${esc(who)} in ${esc(month)}: ${total||'no shifts'}</h2><p class="key only-wide"><i class="links"></i>Links <i class="harbor"></i>Harbor</p></section><div class="the-month">${calendar(who)}</div>
-  <p class="foot"><button class="link" data-act="notMe">Not ${esc(who)}?</button><button class="link" data-act="signOut">Sign out</button></p></div>`;
+  <p class="foot"><button class="link" data-act="notMe">Not ${esc(who)}?</button></p></div>`;
 }
