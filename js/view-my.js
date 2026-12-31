@@ -2,7 +2,7 @@
 import { dateOf, dayOf } from './data.js';
 import { esc } from './escape.js';
 import { DAYS, coming, crew, hours, hoursMap, names, noteLines, nothing, notesOf, now, short, ui, yearShifts } from './ui.js';
-import { calendar } from './view-schedule.js';
+import { calendar, listButtons } from './view-schedule.js';
 
 export function whoAreYou(){
   const list=names(); if(!list.length) return '<div class="small">'+nothing('Getting the names…')+'</div>';
@@ -19,6 +19,6 @@ export function myShifts(){
   return `<div class="page my"><section class="next"><h2>Next shift</h2>`
     +(next?`<p class="big">${esc(when(next))}, ${esc(next.shift)}</p><p class="sub"><b class="${next.course.toLowerCase()}">${esc(next.course+' '+next.slot)}</b>, ${esc(short(next.y,next.month,next.d))}</p>${noteLines(notesOf(next.y,next.month,next.d).filter(n=>n.course===next.course))}`:'<p class="sub">None coming up</p>')
   +`</section><section class="now"><h2>Today, ${esc(short(t.year,t.month,t.day))}</h2>${noteLines(notesOf(t.year,t.month,t.day))}${crew(today,t.year,t.month,t.day,{})}</section>
-  <section class="sum"><h2>${esc(who)} in ${esc(month)}: ${total||'no shifts'}</h2><p class="key only-wide"><i class="links"></i>Links <i class="harbor"></i>Harbor</p></section><div class="the-month">${calendar(who)}</div>
+  <section class="sum"><h2>${esc(who)} in ${esc(month)}: ${total||'no shifts'}</h2><p class="lists">${listButtons()}</p><p class="key only-wide"><i class="links"></i>Links <i class="harbor"></i>Harbor</p></section><div class="the-month">${calendar(who)}</div>
   <p class="foot"><button class="link" data-act="notMe">Not ${esc(who)}?</button></p></div>`;
 }

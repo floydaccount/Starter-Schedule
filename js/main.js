@@ -6,7 +6,7 @@ import { FIRST_YEAR, clock, isNow, monthList, names, now, short, ui } from './ui
 import { changesForm, fixForm, othersThatDay } from './view-fix.js';
 import { hoursView, isPhone } from './view-hours.js';
 import { myShifts, whoAreYou } from './view-my.js';
-import { editSchedule, notesList, schedule } from './view-schedule.js';
+import { editSchedule, notesList, schedule, shiftList } from './view-schedule.js';
 
 const $=id=>document.getElementById(id), PASSWORDS={wilddunes:'starter', schedule:'admin'}, ME='starter-schedule|me', ask=$('ask');
 // What only one login has comes first, so Schedule, Days Off and Hours are in the same place for everyone
@@ -160,6 +160,7 @@ const ACT={
   sort:d=>{ ui.sort={by:d.by, down:ui.sort.by===d.by?!ui.sort.down:d.by!=='name'}; draw(); },
   fix:d=>{ fixing={day:Number(d.day), course:d.course, slot:d.slot}; open(fixForm(fixing)); fixRows(); $('fix-who').focus(); },
   notes:()=>open(notesList()),
+  shifts:()=>open(shiftList()),
   seeChanges:()=>open(changesForm()),
   putBack:d=>{ const c=changeList().find(x=>x.day===Number(d.day) && x.course===d.course && x.slot===d.slot); setShift(c.day, c.course, c.slot, c.was?c.was.name:'', c.was?c.was.shift:''); draw(); if(changes()) open(changesForm()); else ask.close(); },
   save:()=>save(),
