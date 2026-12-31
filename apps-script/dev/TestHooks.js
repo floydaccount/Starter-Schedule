@@ -48,6 +48,8 @@ function reset_(tabs) {
   Object.keys(tabs).forEach(function(name) {
     var sheet = ss.getSheetByName(name) || ss.insertSheet(name, ss.getSheets().length);
     sheet.clear();
+    // clear() leaves number formats behind, and a column formatted as dates would turn years into dates.
+    sheet.getRange(1, 1, sheet.getMaxRows(), sheet.getMaxColumns()).setNumberFormat('General');
     writeRows(sheet, tabs[name], 0);
   });
   PropertiesService.getScriptProperties().setProperties({ADMIN_PASSWORD: TEST_PASSWORD_, SHEET_ID: 'the test Sheet'});
