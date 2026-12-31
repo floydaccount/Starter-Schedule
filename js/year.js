@@ -19,7 +19,7 @@ export function changeYear(y){
   state.year=parseInt(y,10)||FIRST_YEAR;
   setYearTables(state.year);
   document.getElementById('year-title').textContent=state.year;
-  state.sheetsScheduleCache={}; state.requestsCache={}; state.schedAssignments={}; state.schedRequests={}; state.schedLoad=null;
+  state.schedulesRead={}; state.requestsCache={}; state.schedAssignments={}; state.schedRequests={}; state.schedLoad=null;
   // Make the admin reload the Scheduler for the new year before saving anything
   var sc=document.getElementById('sched-content'); if(sc){ sc.style.display='none'; }
   var cv=document.getElementById('sched-cal-view'); if(cv) cv.innerHTML='<div class="empty">Year changed - click Load Month</div>';

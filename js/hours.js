@@ -1,41 +1,9 @@
 // Schedule tab: Hours by Starter.
-import { apiRead } from './backend.js';
-import { isStaticMonth } from './dates.js';
-import { RAW_DATA } from './schedule-2026.js';
+import { readSchedule } from './schedule-data.js';
 import { shiftHours } from './schedule-table.js';
 import { state } from './state.js';
 
-function getScheduleForMonth(month, callback){
-  if(isStaticMonth(month)){
-    // Use RAW_DATA
-    var rows = RAW_DATA.filter(function(e){ return e.month === month; });
-    callback(rows);
-  } else {
-    // Check cache first - only use if has data
-    var cacheKey = month+'|'+state.year;
-    if(state.sheetsScheduleCache[cacheKey] && state.sheetsScheduleCache[cacheKey].length > 0){
-      callback(state.sheetsScheduleCache[cacheKey]);
-      return;
-    }
-    apiRead({action:'getSchedule', month:month}).then(function(data){
-      var rows = [];
-      if(data.status === 'success' && data.entries.length > 0){
-        var monthIdx = ['January','February','March','April','May','June','July','August','September','October','November','December'].indexOf(month);
-        var dh = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
-        rows = data.entries.map(function(e){
-          var dayNum = parseInt(e.date.split(' ')[1]);
-          var dt = new Date(state.year, monthIdx, dayNum);
-          // Strip S: prefix from shift if present
-          var shift = String(e.shift || '');
-          if(shift.indexOf('S:') === 0) shift = shift.substring(2);
-          return {date:e.date, day:dh[dt.getDay()], month:month, course:e.course, name:e.name, shift:shift};
-        });
-      }
-      state.sheetsScheduleCache[cacheKey] = rows;
-      callback(rows);
-    }).catch(function(){ callback([]); });
-  }
-}
+var hoursToken = 0; // counts choices, so a slow answer to an old one can be ignored
 
 export function renderHours(){
   if(state.role !== 'admin'){
@@ -45,6 +13,7 @@ export function renderHours(){
   var month = document.getElementById('hours-month').value;
   var starter = document.getElementById('hours-starter').value;
   var container = document.getElementById('hours-content');
+  var myToken = ++hoursToken;
   if(!month || !starter){
     container.innerHTML = '<div class="empty">Select a month and starter above to view hours.</div>';
     return;
@@ -53,21 +22,11 @@ export function renderHours(){
 
   var allMonths = ['January','February','March','April','May','June','July','August','September','October','November','December'];
   var monthsToLoad = (month === 'All') ? allMonths : [month];
-  var loaded = 0;
-  var allRows = [];
-
-  // Load months sequentially to avoid race conditions
-  function loadNext(idx){
-    if(idx >= monthsToLoad.length){
-      buildHoursTable(allRows, month, starter, monthsToLoad);
-      return;
-    }
-    getScheduleForMonth(monthsToLoad[idx], function(rows){
-      allRows = allRows.concat(rows);
-      loadNext(idx + 1);
-    });
-  }
-  loadNext(0);
+  readSchedule(month).then(function(rows){
+    if(myToken === hoursToken) buildHoursTable(rows, month, starter, monthsToLoad);
+  }).catch(function(){
+    if(myToken === hoursToken) container.innerHTML = '<div class="empty">Error loading the schedule. Please try again.</div>';
+  });
 }
 
 var _hoursSortCol = 'name', _hoursSortAsc = true;
@@ -91,7 +50,7 @@ function buildHoursTable(allRows, selectedMonth, selectedStarter, monthsToLoad, 
   }
 
   // Build hours matrix: starter -> month -> hours
-  var starters = selectedStarter === 'All' ? state.allNames : [selectedStarter];
+  var starters = selectedStarter === 'All' ? Array.from(new Set(rows.map(function(r){ return r.name; }))).sort() : [selectedStarter];
   var hoursMap = {}; // name -> month -> hours
   starters.forEach(function(n){ hoursMap[n] = {}; });
 

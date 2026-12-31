@@ -1,7 +1,7 @@
 // Logging in, and filling the page once someone has.
 import { selectPerson } from './person.js';
 import { renderSearch } from './search.js';
-import { fillNames, loadRoster } from './starters.js';
+import { loadRoster } from './starters.js';
 import { state } from './state.js';
 import { initYearSelect } from './year.js';
 
@@ -28,8 +28,6 @@ export function doLogin(){
 }
 
 function initApp(){
-  // Until the Sheet answers: starters who are not in the built-in months
-  fillNames(['Andrew L','Geno','Greg','John F','Nick']);
   initYearSelect();
   document.getElementById('search-input').onchange=renderSearch;
   document.getElementById('course-filter').onchange=renderSearch;

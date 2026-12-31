@@ -12,7 +12,9 @@ export function apiCall(params){
     var script = document.createElement('script');
     var timer = setTimeout(function(){ cleanup(); reject(new Error('timeout')); }, 55000);
     window[cbName] = function(data){ cleanup(); resolve(data); };
-    function cleanup(){ clearTimeout(timer); delete window[cbName]; if(script.parentNode) script.parentNode.removeChild(script); }
+    // Shifts read before this month was saved are out of date
+    var saves = params.action==='clearMonth' || params.action==='appendEntries';
+    function cleanup(){ if(saves) state.schedulesRead={}; clearTimeout(timer); delete window[cbName]; if(script.parentNode) script.parentNode.removeChild(script); }
     script.onerror = function(){ cleanup(); reject(new Error('script error')); };
     script.src = url;
     document.head.appendChild(script);

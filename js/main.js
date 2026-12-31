@@ -8,6 +8,7 @@ import { doLogin } from './login.js';
 import { showNamesView } from './names.js';
 import { hideRequestsView, printRequestsView, renderRequestsView, showRequestsView, switchReqView } from './requests-view.js';
 import { loadScheduler, saveSchedule, switchSchedView } from './scheduler.js';
+import { loadRoster } from './starters.js';
 import { switchView } from './tabs.js';
 import { upClose, upSubmit } from './up-screen.js';
 import { showUploadView, upFileChosen } from './upload.js';
@@ -22,6 +23,7 @@ on('pw', 'keydown', function(e){ if(e.key==='Enter') doLogin(); });
 // Header
 on('year-select', 'change', function(){ changeYear(this.value); });
 ['search','person','requests','scheduler'].forEach(function(v){ on('tab-'+v, 'click', function(){ switchView(v); }); });
+on('names-retry', 'click', function(){ loadRoster(); });
 
 // Schedule tab (login.js connects the starter, month and course filters)
 on('hours-month', 'change', function(){ renderHours(); });
