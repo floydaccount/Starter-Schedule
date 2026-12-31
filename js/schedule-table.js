@@ -1,4 +1,5 @@
 // The shift table and hour totals used by the Schedule and By Person tabs.
+import { esc } from './escape.js';
 
 export function shiftHours(shift){
   if(!shift) return 0;
@@ -21,7 +22,7 @@ export function shiftHours(shift){
 }
 
 // shiftHours defined above
-function badge(c){return '<span class="badge badge-'+c.toLowerCase()+'">'+c+'</span>';}
+function badge(c){return '<span class="badge badge-'+esc(c.toLowerCase())+'">'+esc(c)+'</span>';}
 
 export function buildTable(rows,showName){
   var cols=showName?['Date','Day','Name','Course','Shift','Hours']:['Date','Day','Course','Shift','Hours'];
@@ -31,9 +32,9 @@ export function buildTable(rows,showName){
   for(var i=0;i<rows.length;i++){
     var e=rows[i],hrs=shiftHours(e.shift);
     h+='<tr class="'+(i%2===0?'even':'odd')+'">';
-    h+='<td style="font-weight:bold">'+e.date+'</td><td style="color:#444">'+e.day+'</td>';
-    if(showName)h+='<td style="font-weight:bold">'+e.name+'</td>';
-    h+='<td>'+badge(e.course)+'</td><td style="color:#444">'+e.shift+'</td><td style="color:#444">'+hrs+'h</td></tr>';
+    h+='<td style="font-weight:bold">'+esc(e.date)+'</td><td style="color:#444">'+e.day+'</td>';
+    if(showName)h+='<td style="font-weight:bold">'+esc(e.name)+'</td>';
+    h+='<td>'+badge(e.course)+'</td><td style="color:#444">'+esc(e.shift)+'</td><td style="color:#444">'+hrs+'h</td></tr>';
   }
   return h+'</tbody></table></div>';
 }

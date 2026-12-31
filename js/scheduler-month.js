@@ -1,6 +1,7 @@
 // Scheduler tab: Month View and its day panel.
 import { aShift, aSlot, checkConsecutiveWarning } from './assignments.js';
 import { MDAYS, MSTART } from './dates.js';
+import { esc } from './escape.js';
 import { state } from './state.js';
 
 export function renderCalendarView(month){
@@ -100,7 +101,7 @@ export function renderCalendarView(month){
         }
       }
       if(courseAssigns.length>0){
-        assignHtml+='<div class="cal-course-label">'+(courses[ci]==='Links'?'L':'H')+': '+courseAssigns.join(', ')+'</div>';
+        assignHtml+='<div class="cal-course-label">'+(courses[ci]==='Links'?'L':'H')+': '+esc(courseAssigns.join(', '))+'</div>';
       }
     }
 
@@ -109,7 +110,7 @@ export function renderCalendarView(month){
     cell.innerHTML='<div class="cal-date">'+d+'</div>'
       +'<div class="cal-day-name">'+dayName+'</div>'
       +(assignHtml||'<div class="cal-empty-label">No assignments</div>')
-      +(offToday.length>0?'<div class="unavail-badge">&#10005; '+offToday.join(', ')+'</div>':'');
+      +(offToday.length>0?'<div class="unavail-badge">&#10005; '+esc(offToday.join(', '))+'</div>':'');
 
     (function(m,day,ds,dn){
       cell.addEventListener('click', function(){
