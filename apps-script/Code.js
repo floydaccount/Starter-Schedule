@@ -50,10 +50,11 @@ function typedYear(v) {
 }
 
 // Shifts as the page reads them. month null means every month; year null means every year.
+// Each trip to the Sheet takes about a fifth of a second, so this reads the tab once.
 function scheduleEntries(ss, month, year) {
-  var sheet = ss.getSheetByName('Assigned Schedule');
-  var data = sheet.getDataRange().getValues();
-  var displayData = sheet.getDataRange().getDisplayValues();
+  var range = ss.getSheetByName('Assigned Schedule').getDataRange();
+  var data = range.getValues();
+  var shown = null;
   var entries = [];
   var seen = {};
   for (var i = 1; i < data.length; i++) {
@@ -67,7 +68,12 @@ function scheduleEntries(ss, month, year) {
     var course = String(data[i][2]);
     var slot = String(data[i][3]);
     var name = String(data[i][4]);
-    var rawShift = String(displayData[i][5] || '');
+    var rawShift = data[i][5];
+    if (typeof rawShift !== 'string') {
+      // Sheets turned a shift typed by hand into a date or a number, so give the text people see.
+      shown = shown || range.getDisplayValues();
+      rawShift = String(shown[i][5] || '');
+    }
     var shift = rawShift.indexOf('S:') === 0 ? rawShift.substring(2) : rawShift;
     var key = ry+'|'+dateStr+'|'+course+'|'+slot+'|'+name;
     if (!seen[key] && name) {
@@ -116,19 +122,31 @@ function handleAction(e) {
       var month = params.month;
       var days = params.days;
       var data = sheet.getDataRange().getValues();
-      for (var i = data.length - 1; i >= 1; i--) {
+      var dayArray = days ? days.split(',').map(Number).filter(function(n){ return !isNaN(n); }) : [];
+      // Add the new rows first, so nothing is lost if this is cut off, and all at once, because each trip
+      // to the Sheet takes time.
+      if (dayArray.length) {
+        var newRows = dayArray.map(function(day) {
+          return [name, month, day, new Date().toLocaleString(), year === null ? '' : year];
+        });
+        var short = data.length + newRows.length - sheet.getMaxRows();
+        if (short > 0) sheet.insertRowsAfter(sheet.getMaxRows(), short);
+        // In a column formatted as dates the year would turn into a date.
+        sheet.getRange(data.length + 1, 5, newRows.length, 1).setNumberFormat('0');
+        sheet.getRange(data.length + 1, 1, newRows.length, 5).setValues(newRows);
+      }
+      // Then remove this person's old rows for the month, neighbors together, from the bottom up.
+      var together = 0;
+      for (var i = data.length - 1; i >= 0; i--) {
         var ry = data[i][4];
         var yearMatch = (year === null) || ry === '' || ry === null || typedYear(ry) === year;
-        if (data[i][0] === name && data[i][1] === month && yearMatch) {
-          sheet.deleteRow(i + 1);
+        if (i > 0 && data[i][0] === name && data[i][1] === month && yearMatch) {
+          together++;
+        } else if (together) {
+          sheet.deleteRows(i + 2, together);
+          together = 0;
         }
       }
-      var dayArray = days ? days.split(',').map(Number).filter(function(n){ return !isNaN(n); }) : [];
-      dayArray.forEach(function(day) {
-        sheet.appendRow([name, month, day, new Date().toLocaleString(), year === null ? '' : year]);
-      });
-      // In a column formatted as dates the year would turn into a date.
-      if (dayArray.length) sheet.getRange(sheet.getLastRow() - dayArray.length + 1, 5, dayArray.length, 1).setNumberFormat('0');
       return out({status:'success', days:dayArray.length});
     }
 

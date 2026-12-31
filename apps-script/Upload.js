@@ -126,10 +126,11 @@ function publishUpload(request) {
 
     // If the last save of this month stopped partway, the Sheet holds a mixture. The backup from before it is the
     // one Undo needs, so keep that and don't back up the mixture.
-    var backup = unfinishedBackup(upload.backups.rows, month, year);
+    var table = readTable(ss, 'Backups', BACKUPS_HEADER);
+    var backup = unfinishedBackup(table.rows, month, year);
     var backups = [];
     if (!backup) {
-      backups = [{table: upload.backups, rows: addBackup(upload.backups.rows, month, year, upload.schedule, upload.notes), role: 'undo'}];
+      backups = [{table: table, rows: addBackup(table.rows, month, year, upload.schedule, upload.notes), role: 'undo'}];
       backup = newestBackup(backups[0].rows, month, year);
     }
     saveMonth(month, year, backup, backups.concat([
@@ -213,7 +214,6 @@ function readUpload(request, workbook, ss) {
     next: uploadedMonth(read.days),
     schedule: schedule,
     notes: notes,
-    backups: readTable(ss, 'Backups', BACKUPS_HEADER),
     roster: roster
   };
 }
@@ -417,9 +417,11 @@ function readTable(ss, name, header) {
   if (name === 'Assigned Schedule' && rows.length) {
     // The site shows a shift as the Sheet displays it, so a shift that Sheets turned into a date
     // is kept as the text people see.
-    var shown = range.getDisplayValues();
+    var shown = null;
     rows.forEach(function(r, i) {
-      if (i > 0 && typeof r[5] !== 'string') r[5] = shown[i][5] ? 'S:' + shown[i][5] : '';
+      if (i === 0 || typeof r[5] === 'string') return;
+      shown = shown || range.getDisplayValues();
+      r[5] = shown[i][5] ? 'S:' + shown[i][5] : '';
     });
   }
   return {
