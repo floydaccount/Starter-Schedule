@@ -6,15 +6,15 @@ import { FIRST_YEAR, clock, isNow, monthList, names, now, short, ui } from './ui
 import { changesForm, fixForm, othersThatDay } from './view-fix.js';
 import { hoursView, isPhone } from './view-hours.js';
 import { myShifts, whoAreYou } from './view-my.js';
-import { schedule } from './view-schedule.js';
+import { editSchedule, schedule } from './view-schedule.js';
 
 const $=id=>document.getElementById(id), PASSWORDS={wilddunes:'starter', schedule:'admin'}, ME='starter-schedule|me', ask=$('ask');
-const TABS={starter:{my:'My Shifts', schedule:'Schedule', off:'Days Off', hours:'Hours'}, admin:{schedule:'Schedule', off:'Days Off', hours:'Hours', tools:'Tools'}};
+const TABS={starter:{my:'My Shifts', schedule:'Schedule', off:'Days Off', hours:'Hours'}, admin:{schedule:'Schedule', edit:'Edit<span class="only-wide"> Schedule</span>', off:'Days Off', hours:'Hours', tools:'Tools'}};
 
 // ---- drawing ----
 const soon=title=>`<div class="small"><h1>${title}</h1><p class="empty">Not in this trial version yet.</p></div>`;
 const SCREENS={
-  my:()=>ui.who?myShifts():whoAreYou(), schedule, hours:hoursView, off:()=>soon('Days Off'),
+  my:()=>ui.who?myShifts():whoAreYou(), schedule, edit:editSchedule, hours:hoursView, off:()=>soon('Days Off'),
   tools:()=>soon('Tools')+'<p class="foot"><button class="link" data-act="signOut">Sign out</button></p>'
 };
 const shown={}; // what each part of the page holds now. Drawing the same again would close a list that is open
@@ -45,7 +45,7 @@ function drawMonth(){
 // Says something only while it is reading, or when that failed
 function drawStatus(){
   const k=known('year|'+ui.year), old=k && k.at?' This is the schedule from '+(new Date(k.at).toDateString()===new Date().toDateString()?'':new Date(k.at).toLocaleDateString([], {month:'short', day:'numeric'})+', ')+clock(k.at)+'.':'';
-  const reading=isReading('year|'+ui.year) || (ui.role==='admin' && isReading('month|'+ui.year+'|'+ui.month));
+  const reading=isReading('year|'+ui.year) || (ui.tab==='edit' && isReading('month|'+ui.year+'|'+ui.month));
   $('status').className=ui.offline?'bad':''; $('status').hidden=!ui.offline && !(reading && k);
   put('status',ui.offline?`<span>No connection.${esc(old)}</span> <button class="link" data-act="retry">Try again</button>`:'Checking for changes…');
 }
@@ -67,22 +67,22 @@ function read(){
   const t=now(), keys=['roster','year|'+ui.year,'notes|'+ui.year,'year|'+t.year,'notes|'+t.year,'year|'+(t.year+1)]; // next year too: the choice of months needs it
   for(let y=FIRST_YEAR;y<t.year;y++) if(!known('year|'+y)) keys.push('year|'+y);
   if(t.month==='December') keys.push('notes|'+(t.year+1));
-  if(ui.role==='admin') keys.push('requests|'+ui.year+'|'+ui.month);
+  if(ui.tab==='edit') keys.push('requests|'+ui.year+'|'+ui.month);
   const all=[...new Set(keys)]; let left=all.length, bad=false;
   all.forEach(k=>fetchNow(k).catch(()=>{ bad=true; }).then(()=>{ ui.offline=bad; left--; draw(); if(!left) ui.jump=false; }));
-  if(ui.role==='admin' && !copy.saving && !(isOpen(ui.year,ui.month) && changes())) openMonth(ui.year,ui.month).then(draw, ()=>{ ui.offline=true; draw(); });
+  if(ui.tab==='edit' && !copy.saving && !(isOpen(ui.year,ui.month) && changes())) openMonth(ui.year,ui.month).then(draw, ()=>{ ui.offline=true; draw(); });
   draw();
 }
 function go(tab, replace){
-  ui.tab=tab; ui.jump=tab==='schedule'; history[replace?'replaceState':'pushState']({tab:tab},'');
+  ui.tab=tab; ui.jump=tab==='schedule' || tab==='edit'; history[replace?'replaceState':'pushState']({tab:tab},'');
   scrollTo(0,0); draw();
 }
 function toMonth(year, month){
   leaving(()=>{
     if(copy.shifts && !isOpen(year,month)) closeMonth();
-    Object.assign(ui,{year:year, month:month, day:isNow(year,month)?now().day:1, jump:ui.tab==='schedule'});
+    Object.assign(ui,{year:year, month:month, day:isNow(year,month)?now().day:1, jump:ui.tab==='schedule' || ui.tab==='edit'});
     if(ui.save!=='saved') ui.save='';
-    if(ui.tab==='schedule') scrollTo(0,0);
+    if(ui.tab!=='my') scrollTo(0,0);
     read();
   }, isOpen(year,month));
 }
@@ -181,7 +181,7 @@ const SUBMIT={
 document.addEventListener('click',e=>{ const b=e.target.closest('[data-act]'); if(!b || b.disabled) return; if(ui.save==='saved'){ ui.save=''; drawSave(); } ACT[b.dataset.act](b.dataset); });
 document.addEventListener('change',e=>{ if(CHANGE[e.target.id]) CHANGE[e.target.id](e.target.value); });
 document.addEventListener('submit',e=>{ e.preventDefault(); SUBMIT[e.target.id](); });
-window.addEventListener('popstate',e=>{ if(e.state && ui.role){ if(ask.open && !ui.clash.length) ask.close(); go(e.state.tab,true); } });
+window.addEventListener('popstate',e=>{ if(e.state && ui.role){ if(ask.open && !ui.clash.length) ask.close(); go(e.state.tab,true); read(); } });
 document.addEventListener('visibilitychange',()=>{ if(!document.hidden && ui.role) read(); });
 
 // ---- opening ----

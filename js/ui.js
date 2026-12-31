@@ -19,13 +19,13 @@ export const isPast=(y,m,d)=>dateOf(y,m,d)<new Date(new Date().setHours(0,0,0,0)
 export const short=(y,m,d)=>DAYS[dateOf(y,m,d).getDay()].slice(0,3)+' '+m.slice(0,3)+' '+d;
 export const clock=at=>new Date(at).toLocaleTimeString([], {hour:'numeric', minute:'2-digit'}).replace(/ ?[AP]M/i,'');
 
-// The shifts of a year, with the scheduler's own changes in the month that is open
-export function yearShifts(y){
+// The shifts of a year as everyone sees them. With "mine" the scheduler's changes that aren't saved are in it, which only Edit Schedule shows
+export function yearShifts(y,mine){
   const all=(known('year|'+y)||{value:[]}).value.filter(e=>e.name);
-  if(!copy.shifts || copy.year!==y) return all;
+  if(!mine || !copy.shifts || copy.year!==y) return all;
   return all.filter(e=>e.month!==copy.month).concat(copy.shifts.map(e=>({...e, month:copy.month})));
 }
-export function monthShifts(y,m){ return isOpen(y,m)?copy.shifts:yearShifts(y).filter(e=>e.month===m); }
+export function monthShifts(y,m,mine){ return mine && isOpen(y,m)?copy.shifts:yearShifts(y).filter(e=>e.month===m); }
 export function notesOf(y,m,d){ return ((known('notes|'+y)||{value:[]}).value).filter(n=>n.month===m && (!d || Number(n.day)===d)); }
 export const offOn=(y,m,d)=>{ const all=(known('requests|'+y+'|'+m)||{value:{}}).value; return Object.keys(all).filter(n=>(all[n]||[]).includes(d)).sort(); };
 export const names=()=>[...((known('roster')||{value:[]}).value)].sort();
@@ -39,16 +39,16 @@ export function monthList(){
 }
 
 // {name: {month: {h, n}}}
-export function hoursMap(y){
+export function hoursMap(y,mine){
   const map={};
-  yearShifts(y).forEach(e=>{ const p=map[e.name]=map[e.name]||{}, c=p[e.month]=p[e.month]||{h:0,n:0}; c.h+=shiftHours(String(e.shift||'')); c.n++; });
+  yearShifts(y,mine).forEach(e=>{ const p=map[e.name]=map[e.name]||{}, c=p[e.month]=p[e.month]||{h:0,n:0}; c.h+=shiftHours(String(e.shift||'')); c.n++; });
   return map;
 }
 export const hours=c=>c&&c.n?`${Math.round(c.h*10)/10}h (${c.n})`:'';
 
 // Days from today on when a course has nobody: [{day, course}]. Fewer than four people can be the whole plan, so that isn't a gap
 export function needing(y,m){
-  const list=monthShifts(y,m), out=[]; if(!list.length) return out;
+  const list=monthShifts(y,m,true), out=[]; if(!list.length) return out;
   for(let d=1;d<=daysIn(y,m);d++){ const c=isPast(y,m,d)?'':COURSES.find(k=>!list.some(e=>e.course===k && dayOf(e)===d)); if(c) out.push({day:d, course:c}); }
   return out;
 }
@@ -77,7 +77,7 @@ export function noteLines(list){
 // Who works on one day: Links first, then Harbor, a line for each shift. "o" can hold who (stands out, the others fade),
 // changed (["4,Links,Early"]), edit (every line is a button) and ready (the buttons work)
 export function crew(list, y, m, d, o){
-  const anyone=monthShifts(y,m).length>0;
+  const anyone=monthShifts(y,m,o.edit).length>0;
   return '<div class="crew">'+COURSES.map(c=>`<div>`+SLOTS.map(s=>{
     const here=list.filter(e=>e.course===c && e.slot===s), changed=(o.changed||[]).includes([d,c,s].join());
     const line=(cls,inside,say)=>{

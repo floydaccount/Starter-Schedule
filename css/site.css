@@ -36,12 +36,12 @@ header{position:sticky;top:0;z-index:10;background:var(--green);color:var(--gold
 .month{display:flex;align-items:center;} .month button{min-width:48px;height:var(--head);} #earlier,#later{font-size:32px;line-height:1;} .month button:disabled{opacity:.3;} #today{text-decoration:underline;text-underline-offset:3px;padding:0 6px;}
 #month{background-color:var(--green);color:var(--gold-pale);border-color:var(--gold);font-weight:bold;font-size:19px;}
 #tabs{position:fixed;left:0;right:0;bottom:0;z-index:30;height:var(--tabs);background:var(--green);display:flex;}
-#tabs button{flex:1;color:var(--gold-pale);font-size:17px;} #tabs .on{background:var(--gold-pale);color:var(--green);font-weight:bold;}
+#tabs button{flex:1;color:var(--gold-pale);font-size:17px;white-space:nowrap;} #tabs button:first-child:nth-last-child(5),#tabs button:first-child:nth-last-child(5) ~ button{font-size:15px;} #tabs .on{background:var(--gold-pale);color:var(--green);font-weight:bold;}
 #app{padding-bottom:calc(var(--tabs) + 8px);} .has-bar #app{padding-bottom:calc(var(--tabs) + 116px);}
 #status{position:fixed;top:calc(var(--head) + 6px);left:50%;transform:translateX(-50%);z-index:9;background:var(--gold-pale);padding:4px 14px;font-size:16px;white-space:nowrap;pointer-events:none;} #status.bad{position:static;transform:none;white-space:normal;pointer-events:auto;}
 
 /* The month: on a phone a line of shifts for each day, Links left and Harbor right */
-.page{padding:0 8px;} .bar{display:flex;flex-wrap:wrap;align-items:center;gap:0 14px;padding:6px 0;margin:0;} .needs{color:var(--red);} .needs .link{color:inherit;min-height:40px;} .bar select{max-width:210px;} .hrs{font-size:21px;color:var(--green);}
+.page{padding:0 8px;} .bar{display:flex;flex-wrap:wrap;align-items:center;gap:0 14px;padding:6px 0;margin:0;} .how{color:var(--green);} .needs{color:var(--red);} .needs .link{color:inherit;min-height:40px;} .bar select{max-width:210px;} .hrs{font-size:21px;color:var(--green);}
 .key{margin-left:auto;font-size:16px;} .key i{display:inline-block;width:14px;height:14px;margin:0 4px 0 12px;vertical-align:-1px;background:var(--links);} .key .harbor{background:var(--harbor);}
 .heads{display:grid;grid-template-columns:46px 1fr 1fr;gap:4px;position:sticky;top:var(--head);z-index:4;background:var(--cream);font-size:16px;padding:2px 0;}
 .cal .dow,.blank{display:none;}
@@ -82,7 +82,7 @@ dialog{margin:auto;border:2px solid var(--green);background:var(--card);color:va
 @media (min-width:1000px){
   :root{--tabs:0px;}
   .only-wide{display:revert;} .only-phone{display:none;}
-  header{justify-content:space-between;padding-left:12px;} #tabs{position:static;height:var(--head);} #tabs button{flex:none;padding:0 16px;font-size:18px;height:100%;}
+  header{justify-content:space-between;padding-left:12px;} #tabs{position:static;height:var(--head);} #tabs button,#tabs button:first-child:nth-last-child(5),#tabs button:first-child:nth-last-child(5) ~ button{flex:none;padding:0 16px;font-size:18px;height:100%;}
   #app{padding-bottom:0;} .page{padding:0 12px;} .has-bar #app{padding-bottom:70px;}
   .cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));grid-template-rows:min-content;min-height:calc(100vh - var(--head) - 66px);background:var(--card);border:solid var(--rule);border-width:0 0 1px 1px;}
   .cal .dow{display:block;background:var(--green);color:var(--gold-pale);font-size:16px;padding:2px 8px;} .blank{display:block;background:var(--cream);border:solid var(--rule);border-width:0 1px 0 0;}

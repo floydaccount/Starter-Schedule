@@ -10,7 +10,7 @@ const say=x=>x?x.name+' '+x.shift:'open';
 
 // Every time used this year, the usual ones for this kind of shift first
 function usualTimes(p){
-  const n={}; yearShifts(copy.year).filter(e=>e.shift).forEach(e=>{ n[e.shift]=(n[e.shift]||0)+(e.slot===p.slot?1000:1)*(e.course===p.course?1.1:1)*(e.month===copy.month?3:1); });
+  const n={}; yearShifts(copy.year,true).filter(e=>e.shift).forEach(e=>{ n[e.shift]=(n[e.shift]||0)+(e.slot===p.slot?1000:1)*(e.course===p.course?1.1:1)*(e.month===copy.month?3:1); });
   const all=Object.keys(n).sort((a,b)=>n[b]-n[a]); return all.length?all:p.slot===SLOTS[0]?['7-3']:['9-6'];
 }
 
@@ -18,7 +18,7 @@ function usualTimes(p){
 export function fixForm(p){
   const y=copy.year, m=copy.month;
   if(!p.course) COURSES.forEach(c=>SLOTS.forEach(s=>{ if(!p.course && !at(p.day,c,s)) Object.assign(p,{course:c, slot:s}); }));
-  const e=at(p.day,p.course,p.slot), map=hoursMap(y), c=n=>(map[n]||{})[m], off=offOn(y,m,p.day), times=usualTimes(p), time=e?e.shift:times[0];
+  const e=at(p.day,p.course,p.slot), map=hoursMap(y,true), c=n=>(map[n]||{})[m], off=offOn(y,m,p.day), times=usualTimes(p), time=e?e.shift:times[0];
   const everyone=[...new Set(names().concat(copy.shifts.map(x=>x.name)))].sort(), left=new Set(everyone);
   const group=(label,keep,extra)=>{
     const list=everyone.filter(n=>left.has(n) && keep(n)); list.forEach(n=>left.delete(n)); if(extra===hours) list.sort((a,b)=>c(a).h-c(b).h || a.localeCompare(b));
