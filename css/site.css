@@ -67,6 +67,10 @@ dialog{margin:auto;border:2px solid var(--green);background:var(--card);color:va
 .buttons{display:flex;gap:10px;margin-top:8px;} .buttons .btn{flex:1;}
 .change{display:flex;justify-content:space-between;align-items:center;gap:12px;border-bottom:1px solid var(--rule);padding:8px 0;} .change .btn{flex:none;}
 
+/* The month's course notes as a list */
+.note-list{width:100%;border-collapse:collapse;} .note-list th,.note-list td{padding:5px 10px 5px 0;border-bottom:2px solid var(--card);text-align:left;vertical-align:top;} .note-list th{padding-left:10px;white-space:nowrap;} .note-list .links > *{background:#cde5d0;} .note-list .harbor > *{background:#c9d9f0;} .note-list .both > :nth-child(-n+2){background:#cde5d0;} .note-list .both > :last-child{background:#c9d9f0;}
+.note-list + .buttons{position:sticky;bottom:-18px;background:var(--card);padding:8px 0 18px;margin-bottom:-18px;} .bar .btn{padding:4px 14px;min-height:44px;font-weight:normal;}
+
 /* Hours: hours lined up on the right, shifts smaller after them, and more green for more hours. Names and headings stay in view */
 .hours-page{width:fit-content;max-width:100%;margin:0 auto;} .hours-page h1{font-size:21px;margin:0;padding:5px 0;}
 #hours-wrap{overflow:auto;max-height:calc(100vh - var(--head) - var(--tabs) - 44px);max-height:calc(100dvh - var(--head) - var(--tabs) - 44px);} .has-bar #hours-wrap{max-height:calc(100dvh - var(--head) - var(--tabs) - 150px);}
