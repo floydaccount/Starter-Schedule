@@ -33,8 +33,49 @@ function reqYear(params) {
 
 // Year stored in a row; blank means DEFAULT_YEAR
 function rowYear(v) {
+  var y = typedYear(v);
+  return y === null ? DEFAULT_YEAR : y;
+}
+
+// The year as it was typed, or null. In a column formatted as dates, Sheets shows 2026 as a day in 1905
+// and gives us that date, so count its days back to the number.
+function typedYear(v) {
+  if (isDate(v)) {
+    var days = Math.round((Date.UTC(v.getFullYear(), v.getMonth(), v.getDate(), v.getHours()) - Date.UTC(1899, 11, 30)) / 864e5);
+    var plausible = [days, v.getFullYear()].filter(function(y) { return y >= 2000 && y <= 2100; });
+    return plausible.length ? plausible[0] : null;
+  }
   var y = parseInt(v, 10);
-  return isNaN(y) ? DEFAULT_YEAR : y;
+  return isNaN(y) ? null : y;
+}
+
+// Shifts as the page reads them. month null means every month; year null means every year.
+function scheduleEntries(ss, month, year) {
+  var sheet = ss.getSheetByName('Assigned Schedule');
+  var data = sheet.getDataRange().getValues();
+  var displayData = sheet.getDataRange().getDisplayValues();
+  var entries = [];
+  var seen = {};
+  for (var i = 1; i < data.length; i++) {
+    var rowMonth = String(data[i][1]);
+    if (month !== null && rowMonth !== month) continue;
+    var ry = rowYear(data[i][6]);
+    if (year !== null && ry !== year) continue;
+    var dayNum = Number(data[i][0]);
+    if (!dayNum || isNaN(dayNum) || dayNum <= 0) continue;
+    var dateStr = rowMonth.substring(0,3) + ' ' + dayNum;
+    var course = String(data[i][2]);
+    var slot = String(data[i][3]);
+    var name = String(data[i][4]);
+    var rawShift = String(displayData[i][5] || '');
+    var shift = rawShift.indexOf('S:') === 0 ? rawShift.substring(2) : rawShift;
+    var key = ry+'|'+dateStr+'|'+course+'|'+slot+'|'+name;
+    if (!seen[key] && name) {
+      seen[key] = true;
+      entries.push({date:dateStr, month:rowMonth, year:ry, course:course, slot:slot, name:name, shift:shift});
+    }
+  }
+  return entries;
 }
 
 function out(obj) {
@@ -72,7 +113,7 @@ function handleAction(e) {
       var data = sheet.getDataRange().getValues();
       for (var i = data.length - 1; i >= 1; i--) {
         var ry = data[i][4];
-        var yearMatch = (year === null) || ry === '' || ry === null || parseInt(ry, 10) === year;
+        var yearMatch = (year === null) || ry === '' || ry === null || typedYear(ry) === year;
         if (data[i][0] === name && data[i][1] === month && yearMatch) {
           sheet.deleteRow(i + 1);
         }
@@ -81,6 +122,8 @@ function handleAction(e) {
       dayArray.forEach(function(day) {
         sheet.appendRow([name, month, day, new Date().toLocaleString(), year === null ? '' : year]);
       });
+      // In a column formatted as dates the year would turn into a date.
+      if (dayArray.length) sheet.getRange(sheet.getLastRow() - dayArray.length + 1, 5, dayArray.length, 1).setNumberFormat('0');
       return out({status:'success', days:dayArray.length});
     }
 
@@ -91,7 +134,7 @@ function handleAction(e) {
       var requests = {};
       for (var i = 1; i < data.length; i++) {
         var ry = data[i][4];
-        var yearMatch = (year === null) || ry === '' || ry === null || parseInt(ry, 10) === year;
+        var yearMatch = (year === null) || ry === '' || ry === null || typedYear(ry) === year;
         if (data[i][1] === month && yearMatch) {
           var name = data[i][0];
           var day = Number(data[i][2]);
@@ -109,17 +152,18 @@ function handleAction(e) {
       var sheet = ss.getSheetByName('Assigned Schedule');
       var month = params.month;
       var allData = sheet.getDataRange().getValues();
-      var keepRows = [['DayNum','Month','Course','Slot','Name','Shift','Year']];
+      // Columns after Year stay with their row: Clean Up Names keeps old names there for Undo.
+      var keepRows = [['DayNum','Month','Course','Slot','Name','Shift','Year'].concat(allData[0].slice(7))];
       for (var i = 1; i < allData.length; i++) {
         var r = allData[i];
         var sameMonth = String(r[1]) === month;
         var sameYear = (year === null) || rowYear(r[6]) === year;
         if (!(sameMonth && sameYear)) {
-          keepRows.push([r[0], r[1], r[2], r[3], r[4], r[5], r[6] === '' ? DEFAULT_YEAR : r[6]]);
+          keepRows.push([r[0], r[1], r[2], r[3], r[4], r[5], r[6] === '' ? DEFAULT_YEAR : r[6]].concat(r.slice(7)));
         }
       }
       sheet.clearContents();
-      sheet.getRange(1, 1, keepRows.length, 7).setValues(keepRows);
+      sheet.getRange(1, 1, keepRows.length, keepRows[0].length).setValues(keepRows);
       return out({status:'success', kept:keepRows.length-1});
     }
 
@@ -151,33 +195,12 @@ function handleAction(e) {
     }
 
     if (action === 'getSchedule') {
-      var sheet = ss.getSheetByName('Assigned Schedule');
-      var month = params.month;
-      var data = sheet.getDataRange().getValues();
-      var displayData = sheet.getDataRange().getDisplayValues();
-      var entries = [];
-      var seen = {};
-      var monthAbbr = month.substring(0,3);
+      return out({status:'success', entries:scheduleEntries(ss, params.month, year)});
+    }
 
-      for (var i = 1; i < data.length; i++) {
-        if (String(data[i][1]) !== month) continue;
-        var ry = rowYear(data[i][6]);
-        if (year !== null && ry !== year) continue;
-        var dayNum = Number(data[i][0]);
-        if (!dayNum || isNaN(dayNum) || dayNum <= 0) continue;
-        var dateStr = monthAbbr + ' ' + dayNum;
-        var course = String(data[i][2]);
-        var slot = String(data[i][3]);
-        var name = String(data[i][4]);
-        var rawShift = String(displayData[i][5] || '');
-        var shift = rawShift.indexOf('S:') === 0 ? rawShift.substring(2) : rawShift;
-        var key = ry+'|'+dateStr+'|'+course+'|'+slot+'|'+name;
-        if (!seen[key] && name) {
-          seen[key] = true;
-          entries.push({date:dateStr, month:String(data[i][1]), year:ry, course:course, slot:slot, name:name, shift:shift});
-        }
-      }
-      return out({status:'success', entries:entries});
+    if (action === 'getYear') {
+      if (year === null) return out({status:'error', message:'No year was given.'});
+      return out({status:'success', entries:scheduleEntries(ss, null, year)});
     }
 
     // ---------- Course Notes: Month | Day | Course | Note | Year ----------

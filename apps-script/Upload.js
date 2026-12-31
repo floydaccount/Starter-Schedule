@@ -5,11 +5,12 @@
 
 var SCHEDULE_HEADER = ['DayNum', 'Month', 'Course', 'Slot', 'Name', 'Shift', 'Year'];
 var NOTES_HEADER = ['Month', 'Day', 'Course', 'Note', 'Year'];
-var STARTERS_HEADER = ['Name', 'Also written as'];
+var STARTERS_HEADER = ['Name', 'Also written as', 'Not the same as'];
 var BACKUPS_HEADER = ['Saved at', 'Month', 'Year', 'Shifts', 'Notes', 'Schedule rows', 'Note rows'];
 
 var BACKUPS_KEPT = 5;
 var LOCK_WAIT_MS = 25000;
+var UPLOAD_PARTIAL = 'The save stopped partway through, so this month may be mixed up on the site. Press Undo to go back to the earlier version, or Publish again to finish.';
 var MAX_WRONG_PASSWORDS = 5;
 var WRONG_PASSWORD_SECONDS = 300;
 
@@ -30,7 +31,18 @@ var SEED_NICKNAMES = {
 
 // ---------- Requests ----------
 
-// The upload request in a POST body, or null. The password is only ever accepted here, never from a URL.
+// What a request with the password can ask for
+var PASSWORD_ACTIONS = {
+  previewUpload: function(request) { return previewUpload(request); },
+  publishUpload: function(request) { return publishUpload(request); },
+  undoUpload: function(request) { return undoUpload(request); },
+  reviewNames: function(request) { return reviewNames(request); },
+  previewNames: function(request) { return previewNames(request); },
+  saveNames: function(request) { return saveNames(request); },
+  undoNames: function(request) { return undoNames(request); }
+};
+
+// The upload or names request in a POST body, or null. The password is only ever accepted here, never from a URL.
 function uploadRequest(e) {
   var body = null;
   try {
@@ -38,15 +50,13 @@ function uploadRequest(e) {
   } catch (err) {
     // Not JSON, so not an upload. Don't log err: its message can quote the body.
   }
-  return body && ['previewUpload', 'publishUpload', 'undoUpload'].indexOf(body.action) >= 0 ? body : null;
+  return body && Object.keys(PASSWORD_ACTIONS).indexOf(body.action) >= 0 ? body : null;
 }
 
 function handleUpload(request) {
   return answer(function() {
     checkPassword(request.password);
-    if (request.action === 'previewUpload') return previewUpload(request);
-    if (request.action === 'publishUpload') return publishUpload(request);
-    return undoUpload(request);
+    return PASSWORD_ACTIONS[request.action](request);
   });
 }
 
@@ -102,7 +112,7 @@ function publishUpload(request) {
         : 'Please say who ' + listNames(upload.unknownNames.map(function(u) { return u.name; })) + ' is first.'));
     }
     var month = upload.month, year = upload.year;
-    var roster = {table: upload.roster.table, rows: upload.roster.rowsToSave};
+    var roster = {table: upload.roster.table, rows: upload.roster.rowsToSave, role: 'extra'};
     var reply = {status: 'success', month: month, year: year, saved: upload.next.shifts.length, notesSaved: upload.next.notes.length, replaced: upload.current.shifts.length};
 
     // Browsers can send the same publish twice. Saving it again would back up the new version,
@@ -114,7 +124,7 @@ function publishUpload(request) {
     }
 
     saveTables([
-      {table: upload.backups, rows: addBackup(upload.backups.rows, month, year, upload.schedule, upload.notes)},
+      {table: upload.backups, rows: addBackup(upload.backups.rows, month, year, upload.schedule, upload.notes), role: 'undo'},
       {table: upload.schedule, rows: replaceMonth(upload.schedule, month, year, upload.next.shifts.map(function(s) {
         return [s.day, month, s.course, s.slot, s.name, 'S:' + s.shift, year];
       }))},
@@ -137,6 +147,7 @@ function undoUpload(request) {
     var shifts = JSON.parse(backup[5]), notes = JSON.parse(backup[6]);
     var schedule = readTable(ss, 'Assigned Schedule', SCHEDULE_HEADER);
     var noteTable = readTable(ss, 'Course Notes', NOTES_HEADER);
+    if (shifts.some(function(r) { return r.length > schedule.width; })) oldNameColumn(schedule);
     saveTables([
       {table: schedule, rows: replaceMonth(schedule, month, year, shifts)},
       {table: noteTable, rows: replaceMonth(noteTable, month, year, notes)}
@@ -403,11 +414,17 @@ function readTable(ss, name, header) {
       if (i > 0 && typeof r[5] !== 'string') r[5] = shown[i][5] ? 'S:' + shown[i][5] : '';
     });
   }
+  // A year that Sheets turned into a date becomes the number that was typed.
+  var yearColumn = header.indexOf('Year');
+  rows.forEach(function(r, i) {
+    if (i > 0 && isDate(r[yearColumn]) && typedYear(r[yearColumn]) !== null) r[yearColumn] = typedYear(r[yearColumn]);
+  });
   return {
     ss: ss,
     name: name,
+    yearColumn: yearColumn,
     sheet: sheet,
-    header: rows.length && rows[0].some(Boolean) ? rows[0] : fitWidth(header, width),
+    header: fitWidth(rows[0] || [], width).map(function(cell, i) { return cell || header[i] || ''; }),
     width: width,
     rows: rows.slice(1),
     original: original
@@ -451,8 +468,9 @@ function addBackup(rows, month, year, schedule, notes) {
 }
 
 // Saves several tabs so that either all of them change or none do.
-// changes: [{table, rows}], with the backup first so it is there if anything later goes wrong.
-function saveTables(changes) {
+// changes: [{table, rows, role}], with what Undo needs first so it is there if anything later goes wrong.
+// role 'undo' is that table. role 'extra' is one the site still reads correctly if it can't be put back.
+function saveTables(changes, partialMessage) {
   var started = [];
   try {
     changes.forEach(function(change) {
@@ -460,44 +478,52 @@ function saveTables(changes) {
       change.rows = change.rows.map(function(r) { return fitWidth(r, table.width); });
       started.push(change);
       if (!table.sheet) table.sheet = table.ss.insertSheet(table.name, table.ss.getSheets().length);
-      writeRows(table.sheet, [table.header].concat(change.rows), table.original.length);
+      writeRows(table.sheet, [table.header].concat(change.rows), table.original.length, table.yearColumn);
     });
     SpreadsheetApp.flush();
     changes.forEach(checkSaved);
   } catch (err) {
-    putBack(started, err);
+    putBack(started, err, partialMessage || UPLOAD_PARTIAL);
     throw err;
   }
 }
 
-// Undoes a save that failed. Returns if the month is as it was; otherwise answers PARTIAL.
-function putBack(started, cause) {
-  var monthBroken = false;
+// Undoes a save that failed. Returns if the schedule is as it was; otherwise answers PARTIAL.
+function putBack(started, cause, partialMessage) {
+  var broken = false;
   started.slice().reverse().forEach(function(change) {
     var table = change.table;
-    // While the month is broken its backup is what Undo needs, so leave that in place.
-    if (table.name === 'Backups' && monthBroken) return;
+    // While the schedule is broken, leave in place what Undo needs.
+    if (change.role === 'undo' && broken) return;
     try {
-      if (table.original.length) writeRows(table.sheet, table.original, change.rows.length + 1);
+      if (table.original.length) writeRows(table.sheet, table.original.map(function(r) { return fitWidth(r, table.width); }), change.rows.length + 1, table.yearColumn);
       else if (table.sheet) table.ss.deleteSheet(table.sheet);
       SpreadsheetApp.flush();
     } catch (err) {
       console.error('Could not put back ' + table.name + ': ' + err.stack + '\nafter: ' + cause.stack);
-      if (table.name === 'Assigned Schedule' || table.name === 'Course Notes') monthBroken = true;
+      if (!change.role) broken = true;
     }
   });
-  if (monthBroken) {
-    fail('PARTIAL', 'The save stopped partway through, so this month may be mixed up on the site. Press Undo to go back to the earlier version, or Publish again to finish.');
-  }
+  if (broken) fail('PARTIAL', partialMessage);
 }
 
 // Writes over the old rows in one go, then clears only what is left below. The tab is never empty in between.
-function writeRows(sheet, rows, oldCount) {
+// In a column formatted as dates a year would turn into a date, so years get a plain number format.
+function writeRows(sheet, rows, oldCount, yearColumn) {
   var width = rows[0].length;
   var short = rows.length - sheet.getMaxRows();
   if (short > 0) sheet.insertRowsAfter(sheet.getMaxRows(), short);
+  var narrow = width - sheet.getMaxColumns();
+  if (narrow > 0) sheet.insertColumnsAfter(sheet.getMaxColumns(), narrow);
+  if (yearColumn >= 0) {
+    sheet.getRange(1, yearColumn + 1, rows.length, 1).setNumberFormats(rows.map(function(r) { return [isDate(r[yearColumn]) ? 'M/d/yyyy' : '0']; }));
+  }
   sheet.getRange(1, 1, rows.length, width).setValues(rows.map(function(row) { return row.map(asTypedText); }));
   if (oldCount > rows.length) sheet.getRange(rows.length + 1, 1, oldCount - rows.length, width).clearContent();
+}
+
+function isDate(value) {
+  return Boolean(value) && typeof value.getFullYear === 'function';
 }
 
 // Sheets turns text such as "=1+1" into a formula and "11:00" into a time. A leading apostrophe

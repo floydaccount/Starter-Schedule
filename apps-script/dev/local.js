@@ -6,7 +6,7 @@ const path = require('path');
 const vm = require('vm');
 const zlib = require('zlib');
 
-const FILES = ['Xlsx.js', 'Parser.js', 'Upload.js'];
+const FILES = ['Code.js', 'Xlsx.js', 'Parser.js', 'Upload.js', 'Names.js'];
 
 // Stands in for Utilities.unzip. Real Google was compared with this on all three real workbooks.
 function unzip(bytes) {
@@ -34,15 +34,15 @@ function unzip(bytes) {
 function loadBackend() {
   const context = vm.createContext({
     console,
+    PropertiesService: {getScriptProperties: () => ({getProperty: () => null})}, // read while Code.js loads
     Utilities: {
+      formatDate: () => '2027-01-02 10:15',
       base64Decode: text => Array.from(new Int8Array(Buffer.from(text, 'base64'))),
       newBlob: bytes => bytes,
       unzip
     }
   });
   FILES.forEach(name => vm.runInContext(fs.readFileSync(path.join(__dirname, '..', name), 'utf8'), context, {filename: name}));
-  // rowYear lives in Code.js, which needs Google services to load.
-  vm.runInContext('function rowYear(v) { var y = parseInt(v, 10); return isNaN(y) ? 2026 : y; }', context);
   return context;
 }
 

@@ -223,7 +223,7 @@ test('the starter list is seeded without nicknames', () => {
 
 test('only the live files can be uploaded by clasp', () => {
   const lines = fs.readFileSync(path.join(__dirname, '../.claspignore'), 'utf8').split(/\r?\n/).filter(Boolean);
-  assert.deepEqual(lines, ['**/**', '!appsscript.json', '!Code.js', '!Xlsx.js', '!Parser.js', '!Upload.js']);
+  assert.deepEqual(lines, ['**/**', '!appsscript.json', '!Code.js', '!Xlsx.js', '!Parser.js', '!Upload.js', '!Names.js']);
 });
 
 // ---------- The real workbooks, when they are on this computer ----------
