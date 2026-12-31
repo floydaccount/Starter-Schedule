@@ -314,7 +314,7 @@ function readRoster(ss, schedule) {
   var table = readTable(ss, 'Starters', STARTERS_HEADER);
   var rows = table.rows.filter(function(r) { return tidy(r[0]); });
   if (!rows.length) {
-    rows = seedRoster(schedule || readTable(ss, 'Assigned Schedule', SCHEDULE_HEADER));
+    rows = seedRoster(schedule || readTable(ss, 'Assigned Schedule', SCHEDULE_HEADER)).map(function(r) { return fitWidth(r, table.width); });
     table.rows = rows;
   }
   return {

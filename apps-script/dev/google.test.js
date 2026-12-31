@@ -333,6 +333,17 @@ googleTest('names: uploads and Scheduler saves after a change', async () => {
   assert.equal(rows.filter(r => r[4] === 'Ann A' && r[6] === 2027).length, 32, 'the newer rows keep the name');
 });
 
+googleTest('names: a first change and its undo, before there is a Starters tab', async () => {
+  const {Starters, ...tabs} = NAME_TABS;
+  await hook('reset', {tabs});
+  assert.equal((await names('saveNames', {...merge, version: await version()})).shifts, 3);
+  const saved = (await contents()).Starters;
+  assert.ok(saved.some(r => r[0] === 'Ann A' && r[1] === 'Ann') && !saved.some(r => r[0] === 'Ann'));
+  assert.deepEqual(await names('undoNames'), {status: 'success', restored: 5, skipped: 0});
+  const undone = (await contents()).Starters;
+  assert.ok(undone.some(r => r[0] === 'Ann A' && r[1] === '') && undone.some(r => r[0] === 'Ann'));
+});
+
 googleTest('names: the same rules for the password and the lock', async () => {
   await hook('reset', {tabs: NAME_TABS});
   const actions = ['reviewNames', 'previewNames', 'saveNames', 'undoNames'];
