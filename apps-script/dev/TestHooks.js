@@ -1,0 +1,175 @@
+// Added to the Google TEST project only, by google.js. Never part of the live script.
+// Test requests are POSTs with {"test": name}; everything else goes to the real backend.
+// Names ending in _ are filled in or renamed by google.js.
+
+function doPost(e) {
+  var body = null;
+  try { body = JSON.parse(e.postData.contents); } catch (err) {}
+  if (!body || !body.test) return realDoPost(e);
+  if (body.password !== TEST_PASSWORD_) return out({error: 'wrong test password'});
+  try {
+    return out({result: TESTS_[body.test](body)});
+  } catch (err) {
+    return out({error: err.stack || String(err)});
+  }
+}
+
+// Run once in the editor so the test project may use its own Sheet.
+function allowThisTestSheet() {
+  return SpreadsheetApp.getActiveSpreadsheet().getName();
+}
+
+function sheet_() {
+  return SpreadsheetApp.getActiveSpreadsheet();
+}
+
+// {tab: rows} for the whole Sheet
+function contents_() {
+  SpreadsheetApp.flush();
+  var tabs = {};
+  sheet_().getSheets().forEach(function(sheet) {
+    if (sheet.getName() !== 'Test base') tabs[sheet.getName()] = sheet.getDataRange().getValues();
+  });
+  return tabs;
+}
+
+function same_(a, b) {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+// Makes the Sheet hold exactly these tabs, and resets the password count.
+function reset_(tabs) {
+  var ss = sheet_();
+  if (!ss.getSheetByName('Test base')) ss.insertSheet('Test base');
+  ss.getSheets().forEach(function(sheet) {
+    var name = sheet.getName();
+    if (name !== 'Test base' && !tabs[name]) ss.deleteSheet(sheet);
+  });
+  Object.keys(tabs).forEach(function(name) {
+    var sheet = ss.getSheetByName(name) || ss.insertSheet(name, ss.getSheets().length);
+    sheet.clear();
+    writeRows(sheet, tabs[name], 0);
+  });
+  PropertiesService.getScriptProperties().setProperties({ADMIN_PASSWORD: TEST_PASSWORD_, SHEET_ID: 'the test Sheet'});
+  CacheService.getScriptCache().remove('wrongPasswords');
+  SpreadsheetApp.flush();
+}
+
+// Runs an upload with its nth write failing, before or after that write reaches the Sheet
+function withBrokenWrite_(request, n, when, forGood) {
+  var realWrite = writeRows;
+  var count = 0;
+  writeRows = function(sheet, rows, oldCount) {
+    count++;
+    if ((count === n && when === 'before') || (count > n && forGood)) throw new Error('broken on purpose');
+    realWrite(sheet, rows, oldCount);
+    if (count === n) { SpreadsheetApp.flush(); throw new Error('broken on purpose'); }
+  };
+  try {
+    return JSON.parse(handleUpload(request).getContent());
+  } finally {
+    writeRows = realWrite;
+  }
+}
+
+// The same shifts and notes, in any order
+function sameRows_(a, b) {
+  return ['Assigned Schedule', 'Course Notes'].every(function(name) {
+    function sorted(tabs) { return tabs[name].map(function(row) { return JSON.stringify(row); }).sort().join(); }
+    return sorted(a) === sorted(b);
+  });
+}
+
+function ask_(handler, params) {
+  return JSON.parse(handler({parameter: params}).getContent());
+}
+
+var TESTS_ = {
+  version: function() { return PUSHED_; },
+  contents: contents_,
+  reset: function(body) { reset_(body.tabs); return true; },
+
+  setProperty: function(body) {
+    var properties = PropertiesService.getScriptProperties();
+    if (body.value === null) properties.deleteProperty(body.name);
+    else properties.setProperty(body.name, body.value);
+    return true;
+  },
+
+  // Holds the save lock, as another save would.
+  holdLock: function(body) {
+    var lock = LockService.getScriptLock();
+    lock.waitLock(5000);
+    CacheService.getScriptCache().put('holding', 'yes', 30);
+    Utilities.sleep(body.ms);
+    lock.releaseLock();
+    CacheService.getScriptCache().remove('holding');
+    return true;
+  },
+  isHeld: function() { return CacheService.getScriptCache().get('holding') === 'yes'; },
+
+  // Runs one upload many times, breaking a different write each time, once before and once after
+  // that write reaches the Sheet. Reports what the Sheet looked like after each.
+  breakEachWrite: function(body) {
+    var before = contents_();
+    var report = [];
+    body.writes.forEach(function(n) {
+      ['before', 'after'].forEach(function(when) {
+        var reply = withBrokenWrite_(body.request, n, when, false);
+        report.push({write: n, when: when, code: reply.code, message: reply.message, unchanged: same_(contents_(), before)});
+      });
+    });
+    return report;
+  },
+
+  // Breaks one write and every write after it, so the old rows can't be put back either.
+  // Then lets writes work again and presses Undo if the month was left broken.
+  breakForGood: function(body) {
+    return body.writes.map(function(n) {
+      reset_(body.tabs);
+      var before = contents_();
+      var reply = withBrokenWrite_(body.request, n, 'after', true);
+      var result = {write: n, code: reply.code, message: reply.message, monthUnchanged: sameRows_(contents_(), before)};
+      if (reply.code === 'PARTIAL') {
+        result.undo = JSON.parse(handleUpload(body.undo).getContent()).status;
+        result.undone = sameRows_(contents_(), before);
+      }
+      return result;
+    });
+  },
+
+  // Runs the same requests through the script that is live today and through this one.
+  // The Sheet is compared after each change and at the end of each run of reads.
+  compareWithLive: function(body) {
+    function run(handler) {
+      reset_(body.tabs);
+      return body.requests.map(function(params, i) {
+        var reply = ask_(handler, params);
+        var next = body.requests[i + 1];
+        if (next && /^get/.test(params.action) && /^get/.test(next.action)) return {reply: reply, tabs: {}};
+        var tabs = contents_();
+        (tabs.Requests || []).forEach(function(row, i) { if (i) row[3] = 'time'; });
+        return {reply: reply, tabs: tabs};
+      });
+    }
+    var live = run(liveHandleRequest_());
+    var now = run(handleRequest);
+    return body.requests.map(function(params, i) {
+      return {action: params.action, same: same_(live[i], now[i]), live: same_(live[i], now[i]) ? undefined : live[i], now: same_(live[i], now[i]) ? undefined : now[i]};
+    });
+  },
+
+  // How Sheets stores text written plainly and through asTypedText.
+  textProbe: function(body) {
+    var sheet = sheet_().getSheetByName('Test base');
+    sheet.clear();
+    var range = sheet.getRange(1, 1, body.texts.length, 2);
+    range.setValues(body.texts.map(function(text) { return [text, asTypedText(text)]; }));
+    SpreadsheetApp.flush();
+    var values = range.getValues(), formulas = range.getFormulas();
+    sheet.clear();
+    return body.texts.map(function(text, i) {
+      return {text: text, plain: formulas[i][0] ? 'formula' : typeof values[i][0], kept: values[i][1] === text && !formulas[i][1]};
+    });
+  }
+};

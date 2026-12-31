@@ -1,0 +1,36 @@
+# Testing the schedule backend
+
+Nothing in this folder is ever uploaded to the live script: `.claspignore` allows only the live files by name.
+
+## Two sets of tests
+
+| Command | What it covers |
+|---|---|
+| `node --test apps-script/dev/rules.test.js` | Reading the workbook, the schedule rules, the list of changes. Runs in Node in under a second. |
+| `node --test apps-script/dev/google.test.js` | Saving, undo, backups, passwords, locks, and the old actions compared with the live script. Runs on real Google Apps Script with a real Sheet, and takes a few minutes. |
+
+There is no imitation of Google's services here. Behaviour we would have guessed wrong, such as what
+`Utilities.unzip` does with a damaged file, is tested against Google itself.
+
+Tests that use the real workbooks skip themselves when `.claude/fixtures` is not on the computer.
+
+## The Google test project
+
+It is a separate script called "TEST Starter Schedule upload (safe to delete)", attached to its own blank Sheet.
+It may only open that Sheet, so it cannot reach the real schedule.
+
+- `node apps-script/dev/google.js push` copies the current backend there and waits until Google serves it.
+- `node apps-script/dev/google.js reset` fills the test Sheet with the real months, for trying the web page.
+  Add a month to leave it out: `reset January 2027`.
+- `node apps-script/dev/google.js url` prints its address.
+
+The tests replace what is in the test Sheet, so don't run them while someone is trying the page against it.
+
+The test upload password is `testPassword` in `config.json`. It is not the real one.
+The project's IDs are in `.test-project.json`, which Git ignores.
+
+### Setting it up again
+
+1. `clasp create-script --type sheets --title "TEST Starter Schedule upload (safe to delete)"` in an empty folder outside the repo, then `clasp create-deployment`.
+2. Put `{"scriptId": "...", "deploymentId": "..."}` in `dev/.test-project.json` and run `google.js push`.
+3. Open the script, run `allowThisTestSheet` once, and allow it.

@@ -1,0 +1,515 @@
+// Uploading a month from the Excel schedule workbook: preview, publish, undo, and the starter list.
+// Xlsx.js reads the file, Parser.js applies the schedule rules, this file handles requests and saving.
+//
+// Script Properties, set by hand: ADMIN_PASSWORD (the upload password) and SHEET_ID.
+
+var SCHEDULE_HEADER = ['DayNum', 'Month', 'Course', 'Slot', 'Name', 'Shift', 'Year'];
+var NOTES_HEADER = ['Month', 'Day', 'Course', 'Note', 'Year'];
+var STARTERS_HEADER = ['Name', 'Also written as'];
+var BACKUPS_HEADER = ['Saved at', 'Month', 'Year', 'Shifts', 'Notes', 'Schedule rows', 'Note rows'];
+
+var BACKUPS_KEPT = 5;
+var LOCK_WAIT_MS = 25000;
+var MAX_WRONG_PASSWORDS = 5;
+var WRONG_PASSWORD_SECONDS = 300;
+
+// Used until the Starters tab exists. These names are already in index.html.
+var SEED_STARTERS = ['Adam', 'Andrew L', 'Bill', 'Bill I', 'Bob B', 'Bob J', 'Bobby M', 'Bud D', 'Carl', 'Cary', 'Coach Bob', 'Dick E', 'Floyd', 'Gary', 'Gary M', 'Geno', 'George', 'Greg S', 'Jeff C', 'Joe N', 'John F', 'John J', 'John S', 'Kevin I', 'Mark L', 'Mike', 'Mike K', 'Nick', 'Rick V', 'Seamus'];
+var SEED_NICKNAMES = {
+  'Seamus': ['Seamous', 'Semous'],
+  'John F': ['Johm F'],
+  'George': ['Geroge'],
+  'Coach Bob': ['Coach B'],
+  'Dick E': ['Dick'],
+  'Bud D': ['Bud'],
+  'Bobby M': ['Bobby'],
+  'Greg S': ['Greg'],
+  'Rick V': ['Rick'],
+  'Kevin I': ['Kevin']
+};
+
+// ---------- Requests ----------
+
+// The upload request in a POST body, or null. The password is only ever accepted here, never from a URL.
+function uploadRequest(e) {
+  var body = null;
+  try {
+    body = JSON.parse(e.postData.contents);
+  } catch (err) {
+    // Not JSON, so not an upload. Don't log err: its message can quote the body.
+  }
+  return body && ['previewUpload', 'publishUpload', 'undoUpload'].indexOf(body.action) >= 0 ? body : null;
+}
+
+function handleUpload(request) {
+  return answer(function() {
+    checkPassword(request.password);
+    if (request.action === 'previewUpload') return previewUpload(request);
+    if (request.action === 'publishUpload') return publishUpload(request);
+    return undoUpload(request);
+  });
+}
+
+function getRoster() {
+  return answer(function() {
+    return {status: 'success', starters: readRoster(openSchedule()).names};
+  });
+}
+
+function answer(work) {
+  try {
+    return out(work());
+  } catch (err) {
+    if (!err.uploadCode) console.error(err.stack || String(err));
+    return out({
+      status: 'error',
+      code: err.uploadCode || 'SERVER',
+      message: err.uploadCode ? err.message : 'Something went wrong and nothing was saved. Please try again.'
+    });
+  }
+}
+
+function previewUpload(request) {
+  var workbook = readWorkbook(request.fileBase64);
+  var upload = readUpload(request, workbook, openSchedule());
+  return {
+    status: 'success',
+    tabs: upload.tabs.map(function(t) { return {tab: t.tab, month: t.month, year: t.year}; }),
+    tab: upload.tab,
+    month: upload.month,
+    year: upload.year,
+    currentCount: upload.current.shifts.length,
+    newCount: upload.next.shifts.length,
+    days: upload.days,
+    changes: describeChanges(upload.month, upload.current, upload.next),
+    problems: upload.problems,
+    checks: upload.checks,
+    unknownNames: upload.unknownNames,
+    starters: upload.roster.names,
+    canPublish: upload.canPublish
+  };
+}
+
+function publishUpload(request) {
+  var workbook = readWorkbook(request.fileBase64);
+  if (!request.tab) fail('INVALID', 'Nothing was saved, because no month was chosen.');
+  return withLock(function() {
+    var ss = openSchedule();
+    var upload = readUpload(request, workbook, ss);
+    if (!upload.canPublish) {
+      fail('INVALID', 'Nothing was saved. ' + (upload.problems.length
+        ? upload.problems[0].message
+        : 'Please say who ' + listNames(upload.unknownNames.map(function(u) { return u.name; })) + ' is first.'));
+    }
+    var month = upload.month, year = upload.year;
+    var roster = {table: upload.roster.table, rows: upload.roster.rowsToSave};
+    var reply = {status: 'success', month: month, year: year, saved: upload.next.shifts.length, notesSaved: upload.next.notes.length, replaced: upload.current.shifts.length};
+
+    // Browsers can send the same publish twice. Saving it again would back up the new version,
+    // and Undo would have nothing older to go back to. Only answers not yet remembered are kept.
+    if (sameMonth(upload.current, upload.next)) {
+      if (JSON.stringify(roster.rows) !== JSON.stringify(roster.table.rows)) saveTables([roster]);
+      reply.unchanged = true;
+      return reply;
+    }
+
+    saveTables([
+      {table: upload.backups, rows: addBackup(upload.backups.rows, month, year, upload.schedule, upload.notes)},
+      {table: upload.schedule, rows: replaceMonth(upload.schedule, month, year, upload.next.shifts.map(function(s) {
+        return [s.day, month, s.course, s.slot, s.name, 'S:' + s.shift, year];
+      }))},
+      {table: upload.notes, rows: replaceMonth(upload.notes, month, year, upload.next.notes.map(function(n) {
+        return [month, n.day, n.course, n.note, year];
+      }))},
+      roster
+    ]);
+    return reply;
+  });
+}
+
+// Puts back the newest backup. The backup stays, so pressing Undo twice does no harm.
+function undoUpload(request) {
+  return withLock(function() {
+    var ss = openSchedule();
+    var month = String(request.month), year = Number(request.year);
+    var backup = readTable(ss, 'Backups', BACKUPS_HEADER).rows.filter(isBackupOf(month, year)).pop();
+    if (!backup) fail('NO_BACKUP', 'There is no earlier version of that month to go back to.');
+    var shifts = JSON.parse(backup[5]), notes = JSON.parse(backup[6]);
+    var schedule = readTable(ss, 'Assigned Schedule', SCHEDULE_HEADER);
+    var noteTable = readTable(ss, 'Course Notes', NOTES_HEADER);
+    saveTables([
+      {table: schedule, rows: replaceMonth(schedule, month, year, shifts)},
+      {table: noteTable, rows: replaceMonth(noteTable, month, year, notes)}
+    ]);
+    return {status: 'success', restored: shifts.length, notesRestored: notes.length};
+  });
+}
+
+// ---------- Password ----------
+
+function checkPassword(typed) {
+  var password = tidy(PropertiesService.getScriptProperties().getProperty('ADMIN_PASSWORD'));
+  if (!password) fail('NOT_CONFIGURED', 'Uploading has not been set up yet: the upload password is missing.');
+  var cache = CacheService.getScriptCache();
+  var wrong = Number(cache.get('wrongPasswords')) || 0;
+  if (wrong >= MAX_WRONG_PASSWORDS) fail('TOO_MANY_TRIES', 'The password was wrong too many times. Please wait five minutes and try again.');
+  if (tidy(typed) !== password) {
+    cache.put('wrongPasswords', String(wrong + 1), WRONG_PASSWORD_SECONDS);
+    fail('BAD_PASSWORD', 'That password is not right.');
+  }
+  if (wrong) cache.remove('wrongPasswords');
+}
+
+// ---------- Working out what an upload would do (reads only) ----------
+
+function readUpload(request, workbook, ss) {
+  var found = findMonthTabs(workbook);
+  if (!found.tabs.length) {
+    fail('BAD_FILE', 'There is no month in that workbook that can be uploaded. ' + (found.warnings[0] || 'Each month needs its own tab with a title such as "January 2027 SCHEDULE" at the top.'));
+  }
+  var tab = found.tabs[0];
+  if (request.tab) {
+    tab = found.tabs.find(function(t) { return t.tab === request.tab; });
+    if (!tab) fail('BAD_FILE', 'That workbook has no month tab called "' + request.tab + '".');
+  }
+
+  var schedule = readTable(ss, 'Assigned Schedule', SCHEDULE_HEADER);
+  var notes = readTable(ss, 'Course Notes', NOTES_HEADER);
+  var roster = readRoster(ss, schedule);
+  var people = useAnswers(roster, request.answers);
+  var read = readMonthTab(tab, people.find);
+  roster.rowsToSave = people.rowsToSave();
+
+  return {
+    tabs: found.tabs,
+    tab: tab.tab,
+    month: tab.month,
+    year: tab.year,
+    days: read.days,
+    problems: read.problems,
+    checks: found.warnings.map(function(message) { return {day: null, message: message}; }).concat(read.checks),
+    unknownNames: read.unknownNames,
+    canPublish: !read.problems.length && !read.unknownNames.length,
+    current: storedMonth(schedule, notes, tab.month, tab.year),
+    next: uploadedMonth(read.days),
+    schedule: schedule,
+    notes: notes,
+    backups: readTable(ss, 'Backups', BACKUPS_HEADER),
+    roster: roster
+  };
+}
+
+// A month in the form used to compare and save:
+// {shifts: [{day, course, slot, name, shift}], notes: [{day, course, note}]}
+function uploadedMonth(days) {
+  var month = {shifts: [], notes: []};
+  days.forEach(function(day) {
+    COURSES.forEach(function(course) {
+      day[course].forEach(function(p) {
+        month.shifts.push({day: day.day, course: course, slot: p.slot, name: p.name, shift: p.shift});
+      });
+    });
+    day.notes.forEach(function(n) {
+      n.courses.forEach(function(course) { month.notes.push({day: day.day, course: course, note: n.note}); });
+    });
+  });
+  return month;
+}
+
+// The same shifts getSchedule and getCourseNotes give the page
+function storedMonth(schedule, notes, month, year) {
+  var seen = {};
+  return {
+    shifts: schedule.rows.filter(isScheduleOf(month, year)).map(function(r) {
+      return {day: Number(r[0]), course: String(r[2]), slot: String(r[3]), name: String(r[4]), shift: String(r[5]).replace(/^S:/, '')};
+    }).filter(function(s) {
+      var key = [s.day, s.course, s.slot, s.name].join('|');
+      if (!(s.day > 0) || !s.name || seen[key]) return false;
+      seen[key] = true;
+      return true;
+    }),
+    notes: notes.rows.filter(isNoteOf(month, year)).map(function(r) {
+      return {day: Number(r[1]), course: String(r[2]), note: String(r[3])};
+    })
+  };
+}
+
+function sameMonth(a, b) {
+  function sorted(list) { return list.map(function(item) { return JSON.stringify(item); }).sort().join(); }
+  return sorted(a.shifts) === sorted(b.shifts) && sorted(a.notes) === sorted(b.notes);
+}
+
+// One plain sentence per difference, in day order. A month that is not on the site yet has no
+// shift changes, but notes typed on the site would still be replaced, so those are listed.
+function describeChanges(month, current, next) {
+  var changes = [];
+  for (var day = 1; day <= 31; day++) {
+    if (current.shifts.length) {
+      COURSES.forEach(function(course) {
+        changes = changes.concat(shiftChanges(dayLabel(month, day) + ', ' + course + ': ', on(current.shifts, course), on(next.shifts, course)));
+      });
+    }
+    changes = changes.concat(noteChanges(day));
+  }
+  return changes;
+
+  function on(list, course) {
+    return list.filter(function(item) { return item.day === day && item.course === course; });
+  }
+
+  function noteChanges(day) {
+    var found = {};
+    COURSES.forEach(function(course) {
+      var before = on(current.notes, course).map(function(n) { return tidy(n.note); }).join('; ');
+      var after = on(next.notes, course).map(function(n) { return n.note; }).join('; ');
+      if (before.toLowerCase() === after.toLowerCase() || (!before && !current.shifts.length)) return;
+      var text = !before ? 'the note "' + after + '" is added.'
+        : !after ? 'the note "' + before + '" is removed.'
+        : 'the note changes from "' + before + '" to "' + after + '".';
+      (found[text] = found[text] || []).push(course);
+    });
+    return Object.keys(found).map(function(text) { return dayLabel(month, day) + ', ' + listNames(found[text]) + ': ' + text; });
+  }
+}
+
+function shiftChanges(where, before, after) {
+  var changes = [];
+  function same(a) { return function(b) { return nameKey(a.name) === nameKey(b.name); }; }
+  var removed = before.filter(function(b) { return !after.some(same(b)); });
+  var added = after.filter(function(a) { return !before.some(same(a)); });
+
+  removed.slice().forEach(function(old) {
+    var swap = added.find(function(a) { return a.slot === old.slot; });
+    if (!swap) return;
+    changes.push(swap.name + ' replaces ' + old.name + ' (' + (swap.shift === old.shift ? swap.shift : old.shift + ' becomes ' + swap.shift) + ').');
+    added.splice(added.indexOf(swap), 1);
+    removed.splice(removed.indexOf(old), 1);
+  });
+  removed.forEach(function(b) { changes.push(b.name + ' is removed (' + b.shift + ').'); });
+  added.forEach(function(a) { changes.push(a.name + ' is added (' + a.shift + ').'); });
+  after.forEach(function(a) {
+    var old = before.find(same(a));
+    if (!old) return;
+    if (old.shift !== a.shift) changes.push(a.name + ' changes from ' + old.shift + ' to ' + a.shift + '.');
+    else if (old.slot !== a.slot) changes.push(a.name + ' (' + a.shift + ') moves from the ' + old.slot + ' spot to the ' + a.slot + ' spot.');
+  });
+  return changes.map(function(text) { return where + text; });
+}
+
+// ---------- Starters and nicknames ----------
+
+// -> {names, rows, table}. rows are [name, nicknames]; the tab itself is created by the first publish.
+function readRoster(ss, schedule) {
+  var table = readTable(ss, 'Starters', STARTERS_HEADER);
+  var rows = table.rows.filter(function(r) { return tidy(r[0]); });
+  if (!rows.length) {
+    rows = seedRoster(schedule || readTable(ss, 'Assigned Schedule', SCHEDULE_HEADER));
+    table.rows = rows;
+  }
+  return {
+    table: table,
+    rows: rows,
+    names: rows.map(function(r) { return tidy(r[0]); }).sort(function(a, b) { return a.localeCompare(b); })
+  };
+}
+
+function seedRoster(schedule) {
+  var nicknames = {};
+  Object.keys(SEED_NICKNAMES).forEach(function(name) {
+    SEED_NICKNAMES[name].forEach(function(nickname) { nicknames[nameKey(nickname)] = true; });
+  });
+  var names = {};
+  SEED_STARTERS.concat(schedule.rows.map(function(r) { return tidy(r[4]); })).forEach(function(name) {
+    var key = nameKey(name);
+    if (key && !nicknames[key] && !names[key]) names[key] = name;
+  });
+  return Object.keys(names).map(function(key) { return names[key]; }).sort(function(a, b) { return a.localeCompare(b); })
+    .map(function(name) { return [name, (SEED_NICKNAMES[name] || []).join(', ')]; });
+}
+
+// Looks names up in the starter list, then the nicknames, then the answers sent with the upload.
+// rowsToSave() is the Starters tab including any answers that were needed.
+function useAnswers(roster, answers) {
+  var starters = {}, nicknames = {}, given = {}, used = {};
+  roster.rows.forEach(function(r) { starters[nameKey(r[0])] = starters[nameKey(r[0])] || tidy(r[0]); });
+  roster.rows.forEach(function(r) {
+    String(r[1] || '').split(',').map(nameKey).filter(Boolean).forEach(function(key) { nicknames[key] = nicknames[key] || tidy(r[0]); });
+  });
+  var names = answers && answers.names || {};
+  Object.keys(names).forEach(function(name) {
+    if (names[name] && names[name].newStarter) given[nameKey(name)] = capitalized(tidy(name).replace(/[\s.]+$/, ''));
+  });
+  Object.keys(names).forEach(function(name) {
+    var key = names[name] && names[name].starter && nameKey(names[name].starter);
+    if (key && !given[nameKey(name)] && (starters[key] || given[key])) given[nameKey(name)] = starters[key] || given[key];
+  });
+
+  return {
+    find: function(typed) {
+      var key = nameKey(typed);
+      if (starters[key] || nicknames[key]) return starters[key] || nicknames[key];
+      if (given[key]) used[key] = tidy(typed);
+      return given[key] || null;
+    },
+    rowsToSave: function() {
+      var rows = roster.table.rows.map(function(r) { return r.slice(); });
+      Object.keys(used).forEach(function(key) {
+        var row = rows.find(function(r) { return nameKey(r[0]) === nameKey(given[key]); });
+        if (!row) rows.push(row = [given[key], '']);
+        if (nameKey(row[0]) !== key) row[1] = [row[1], used[key]].filter(Boolean).join(', ');
+      });
+      return rows;
+    }
+  };
+}
+
+function capitalized(name) {
+  return name === name.toLowerCase() ? name.replace(/(^|\s)\S/g, function(c) { return c.toUpperCase(); }) : name;
+}
+
+// ---------- Reading and saving the Sheet ----------
+
+function openSchedule() {
+  if (!SHEET_ID) fail('NOT_CONFIGURED', 'Uploading has not been set up yet: the schedule Sheet is missing.');
+  return SpreadsheetApp.openById(SHEET_ID);
+}
+
+// Take the lock before reading anything that will be written back.
+function withLock(work) {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(LOCK_WAIT_MS)) fail('BUSY', 'Someone else is saving right now, so nothing was saved. Please try again in a minute.');
+  try {
+    var result = work();
+    SpreadsheetApp.flush();
+    return result;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// -> {ss, name, sheet, header, width, rows, original}. sheet is null when the tab does not exist yet.
+// original is every cell as it was, used to put the tab back if a save fails.
+function readTable(ss, name, header) {
+  var sheet = ss.getSheetByName(name);
+  var range = sheet && sheet.getDataRange();
+  var original = range ? range.getValues() : [];
+  var width = Math.max(header.length, original.length ? original[0].length : 0);
+  var rows = original.map(function(r) { return fitWidth(r, width); });
+  if (name === 'Assigned Schedule' && rows.length) {
+    // The site shows a shift as the Sheet displays it, so a shift that Sheets turned into a date
+    // is kept as the text people see.
+    var shown = range.getDisplayValues();
+    rows.forEach(function(r, i) {
+      if (i > 0 && typeof r[5] !== 'string') r[5] = shown[i][5] ? 'S:' + shown[i][5] : '';
+    });
+  }
+  return {
+    ss: ss,
+    name: name,
+    sheet: sheet,
+    header: rows.length && rows[0].some(Boolean) ? rows[0] : fitWidth(header, width),
+    width: width,
+    rows: rows.slice(1),
+    original: original
+  };
+}
+
+function fitWidth(row, width) {
+  return row.concat(new Array(Math.max(0, width - row.length)).fill(''));
+}
+
+function isScheduleOf(month, year) {
+  return function(r) { return String(r[1]) === month && rowYear(r[6]) === year; };
+}
+
+function isNoteOf(month, year) {
+  return function(r) { return String(r[0]) === month && rowYear(r[4]) === year; };
+}
+
+function isBackupOf(month, year) {
+  return function(r) { return String(r[1]) === month && Number(r[2]) === year; };
+}
+
+function monthRows(table, month, year) {
+  return table.rows.filter(table.name === 'Course Notes' ? isNoteOf(month, year) : isScheduleOf(month, year));
+}
+
+// The table's rows with one month swapped for newRows. Every other row stays as it is.
+function replaceMonth(table, month, year, newRows) {
+  var old = monthRows(table, month, year);
+  return table.rows.filter(function(r) { return old.indexOf(r) < 0; }).concat(newRows);
+}
+
+function addBackup(rows, month, year, schedule, notes) {
+  var shifts = monthRows(schedule, month, year);
+  var noteRows = monthRows(notes, month, year);
+  var older = rows.filter(isBackupOf(month, year));
+  var dropped = older.slice(0, Math.max(0, older.length - BACKUPS_KEPT + 1));
+  var savedAt = Utilities.formatDate(new Date(), 'America/New_York', 'yyyy-MM-dd HH:mm:ss');
+  return rows.filter(function(r) { return dropped.indexOf(r) < 0; })
+    .concat([[savedAt, month, year, shifts.length, noteRows.length, JSON.stringify(shifts), JSON.stringify(noteRows)]]);
+}
+
+// Saves several tabs so that either all of them change or none do.
+// changes: [{table, rows}], with the backup first so it is there if anything later goes wrong.
+function saveTables(changes) {
+  var started = [];
+  try {
+    changes.forEach(function(change) {
+      var table = change.table;
+      change.rows = change.rows.map(function(r) { return fitWidth(r, table.width); });
+      started.push(change);
+      if (!table.sheet) table.sheet = table.ss.insertSheet(table.name, table.ss.getSheets().length);
+      writeRows(table.sheet, [table.header].concat(change.rows), table.original.length);
+    });
+    SpreadsheetApp.flush();
+    changes.forEach(checkSaved);
+  } catch (err) {
+    putBack(started, err);
+    throw err;
+  }
+}
+
+// Undoes a save that failed. Returns if the month is as it was; otherwise answers PARTIAL.
+function putBack(started, cause) {
+  var monthBroken = false;
+  started.slice().reverse().forEach(function(change) {
+    var table = change.table;
+    // While the month is broken its backup is what Undo needs, so leave that in place.
+    if (table.name === 'Backups' && monthBroken) return;
+    try {
+      if (table.original.length) writeRows(table.sheet, table.original, change.rows.length + 1);
+      else if (table.sheet) table.ss.deleteSheet(table.sheet);
+      SpreadsheetApp.flush();
+    } catch (err) {
+      console.error('Could not put back ' + table.name + ': ' + err.stack + '\nafter: ' + cause.stack);
+      if (table.name === 'Assigned Schedule' || table.name === 'Course Notes') monthBroken = true;
+    }
+  });
+  if (monthBroken) {
+    fail('PARTIAL', 'The save stopped partway through, so this month may be mixed up on the site. Press Undo to go back to the earlier version, or Publish again to finish.');
+  }
+}
+
+// Writes over the old rows in one go, then clears only what is left below. The tab is never empty in between.
+function writeRows(sheet, rows, oldCount) {
+  var width = rows[0].length;
+  var short = rows.length - sheet.getMaxRows();
+  if (short > 0) sheet.insertRowsAfter(sheet.getMaxRows(), short);
+  sheet.getRange(1, 1, rows.length, width).setValues(rows.map(function(row) { return row.map(asTypedText); }));
+  if (oldCount > rows.length) sheet.getRange(rows.length + 1, 1, oldCount - rows.length, width).clearContent();
+}
+
+// Sheets turns text such as "=1+1" into a formula and "11:00" into a time. A leading apostrophe
+// keeps it as text, and is not part of the saved value.
+function asTypedText(value) {
+  if (typeof value !== 'string' || value === '') return value;
+  var plain = /^(S:|[A-Za-z][A-Za-z .,&'!\/-]*$)/.test(value) && !/^(true|false)$/i.test(value);
+  return plain ? value : "'" + value;
+}
+
+function checkSaved(change) {
+  var wanted = [change.table.header].concat(change.rows);
+  var saved = change.table.sheet.getRange(1, 1, wanted.length, change.table.width).getValues();
+  if (JSON.stringify(saved) !== JSON.stringify(wanted)) throw new Error('The ' + change.table.name + ' tab did not save as expected');
+}

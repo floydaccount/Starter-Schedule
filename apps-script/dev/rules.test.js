@@ -1,0 +1,301 @@
+// The schedule rules, run in Node. No Google service is involved.
+//   node --test apps-script/dev/rules.test.js
+const {test} = require('node:test');
+const assert = require('node:assert/strict');
+const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
+const {loadBackend, fixturesFolder, knownNames} = require('./local');
+const {makeWorkbook, monthSheet, zip} = require('./make-workbook');
+
+const backend = loadBackend();
+const plain = value => JSON.parse(JSON.stringify(value)); // objects from the backend come from another realm
+
+const ROSTER = [['Ann A', ''], ['Ben B', 'Benny, Benn'], ['Cal C', ''], ['Dee D', 'Dee'], ['Dee E', ''], ['Coach Kim', 'Coach K']];
+const finder = answers => backend.useAnswers({rows: ROSTER, table: {rows: ROSTER, width: 2}}, answers);
+
+function readSheets(sheets, options) {
+  return backend.readWorkbook(makeWorkbook(sheets, options).toString('base64'));
+}
+function readMonth(days, options, answers) {
+  const found = backend.findMonthTabs(readSheets([monthSheet('March', 2027, days, options)], options));
+  return plain(backend.readMonthTab(found.tabs[0], finder(answers).find));
+}
+function readDay(change, answers) {
+  const result = readMonth({14: change}, {}, answers);
+  return {...result, day: result.days[13], checks: result.checks.map(c => c.message), problems: result.problems.map(p => p.message)};
+}
+const people = list => list.map(p => `${p.slot} ${p.name} ${p.shift}`);
+
+test('a clean month', () => {
+  const result = readMonth();
+  assert.equal(result.days.length, 31);
+  assert.deepEqual(result.days[0], {day: 1, weekday: 'Monday', Links: [{slot: 'Early', name: 'Ann A', shift: '7-3'}], Harbor: [{slot: 'Early', name: 'Ben B', shift: '7-3'}], notes: []});
+  assert.deepEqual([result.problems, result.checks, result.unknownNames], [[], [], []]);
+});
+
+test('names and shifts', () => {
+  const cases = [
+    ['Ann A 7-3, Ben B 9-6', ['Early Ann A 7-3', 'Late Ben B 9-6'], 0],
+    ['7-3 Ann A, 9-6 Ben B', ['Early Ann A 7-3', 'Late Ben B 9-6'], 0],
+    ['Ann A, 7-3, Ben B 9-6', ['Early Ann A 7-3', 'Late Ben B 9-6'], 0],
+    ['Ann A, 7-3 Ben B 9-6', ['Early Ann A 7-3', 'Late Ben B 9-6'], 0],
+    ['Ann A 8:30-6', ['Late Ann A 8:30-6'], 0],
+    ['Ann A 7-12', ['Early Ann A 7-12'], 0],
+    ['Ann A7-3 , , Ben   B. 10:30 - 6 (float), ', ['Early Ann A 7-3', 'Late Ben B 10:30-6'], 0],
+    ['Ann A 7\u20133', ['Early Ann A 7-3'], 0],
+    ['Ann A 7am-3pm', ['Early Ann A 7-3'], 0],
+    ['ann a. 7-3', ['Early Ann A 7-3'], 0],
+    ['Ann A 7-3 Ben B 9-6', ['Early Ann A 7-3', 'Late Ben B 9-6'], 1],
+    ['7-3 Ann A 9-6 Ben B', ['Early Ann A 7-3', 'Late Ben B 9-6'], 1],
+    ['Ann A 7-3\nBen B', ['Early Ann A 7-3', 'Late Ben B 9-6'], 2],
+    ['Ann A, Ben B', ['Early Ann A 7-3', 'Late Ben B 9-6'], 2],
+    ['Ann A 7-3, Ben B 9-(float)', ['Early Ann A 7-3', 'Late Ben B 9-6'], 1],
+    ['Ann A 17-3', ['Early Ann A 7-3'], 1],
+    ['Ann A 9-6, Ben B 9-6', ['Early Ben B 9-6', 'Late Ann A 9-6'], 1],
+    ['Ann A 7-3, Ben B 7-2', ['Early Ann A 7-3', 'Late Ben B 7-2'], 1],
+    ['', [], 0],
+    ['Closed', [], 0],
+    ['Links Closed', [], 0],
+    ['closed for repairs', [], 0],
+    ['Closed, Ann A', ['Early Ann A 7-3'], 1],
+    ['Ann A 7-3, closed 10-2', ['Early Ann A 7-3'], 1]
+  ];
+  for (const [links, expected, checks] of cases) {
+    const result = readDay({links, harbor: 'Cal C 7-3'});
+    assert.deepEqual(people(result.day.Links), expected, links);
+    assert.deepEqual([result.problems, result.checks.length], [[], checks], links + ' -> ' + result.checks);
+  }
+});
+
+test('nobody is dropped without a word', () => {
+  assert.deepEqual(readDay({links: 'Ann A 7-3, 9-6'}).problems, ['Mar 14, Links: "9-6" has no name beside it that I can read.']);
+  assert.equal(readDay({links: 46206}).problems.length, 1);
+  assert.deepEqual(readDay({links: 'Ann A 7-3, Ben B 9-6, Cal C 10-6', harbor: ''}).problems, ['Mar 14, Links: Ann A, Ben B and Cal C are all listed, but the site has room for two people per course.']);
+  assert.deepEqual(readDay({harbor: 'Ann A 9-6'}).checks, ['Mar 14: Ann A is listed twice on the same day (Links 7-3 and Harbor 9-6).']);
+  assert.deepEqual(readDay({links: 'Ann A 9-6, Cal C'}).checks[0], 'Mar 14, Links: Cal C has no shift time, so 9-6 will be used.');
+});
+
+test('nicknames, unknown names and answers', () => {
+  const nickname = readDay({links: 'benny 7-3, Coach K. 9-6', harbor: 'Cal C 7-3'});
+  assert.deepEqual(nickname.day.Links, [{slot: 'Early', name: 'Ben B', shift: '7-3', typed: 'benny'}, {slot: 'Late', name: 'Coach Kim', shift: '9-6', typed: 'Coach K'}]);
+
+  const days = {3: {links: 'Zed  Z. 7-3'}, 9: {links: 'zed z 7-3'}, 10: {links: 'Bennie 7-3'}};
+  assert.deepEqual(readMonth(days).unknownNames, [{name: 'Zed Z', days: [3, 9]}, {name: 'Bennie', days: [10]}]);
+  const answers = {names: {'Zed Z': {newStarter: true}, Bennie: {starter: 'Ben B'}, 'Not Used': {newStarter: true}}};
+  const answered = readMonth(days, {}, answers);
+  assert.deepEqual(answered.unknownNames, []);
+  assert.deepEqual(answered.days[2].Links[0], {slot: 'Early', name: 'Zed Z', shift: '7-3'});
+  assert.deepEqual(answered.days[9].Links[0], {slot: 'Early', name: 'Ben B', shift: '7-3', typed: 'Bennie'});
+  assert.equal(readMonth(days, {}, {names: {'Zed Z': {starter: 'Nobody'}, Bennie: {}}}).unknownNames.length, 2);
+
+  const used = finder(answers);
+  ['Zed Z', 'zed z.', 'Bennie'].forEach(used.find);
+  assert.deepEqual(plain(used.rowsToSave()).slice(ROSTER.length), [['Zed Z', '']]);
+  assert.deepEqual(plain(used.rowsToSave())[1], ['Ben B', 'Benny, Benn, Bennie']);
+  assert.deepEqual(plain(finder(answers).rowsToSave()), ROSTER);
+});
+
+test('course notes', () => {
+  const cases = [
+    ['H- Opens late', ['Harbor'], 'Opens late'],
+    ['L-A/B Morning', ['Links'], 'A/B Morning'],
+    ['H/L- Big Tourney', ['Links', 'Harbor'], 'Big Tourney'],
+    ['Night golf-H', ['Harbor'], 'Night golf-H'],
+    ['Links opens at noon', ['Links'], 'Links opens at noon'],
+    ['Harbor and Links open late', ['Links', 'Harbor'], 'Harbor and Links open late'],
+    ['Ben B Float', ['Harbor'], 'Ben B Float'],
+    ['Benny float', ['Harbor'], 'Benny float'],
+    ['Ann Float', ['Links'], 'Ann Float'],
+    ['  Pro-Am ', ['Links', 'Harbor'], 'Pro-Am']
+  ];
+  for (const [notes, courses, note] of cases) {
+    assert.deepEqual(readDay({notes}).day.notes, [{courses, note}], notes);
+  }
+  const twoDees = readDay({links: 'Dee D 7-3', harbor: 'Dee E 7-3', notes: 'Dee Float'});
+  assert.deepEqual(twoDees.day.notes[0].courses, ['Links'], 'a nickname is an exact match');
+  const unclear = readDay({links: 'Coach Kim 7-3', harbor: 'Coach Zed 7-3', notes: 'Coach Float'});
+  assert.deepEqual([unclear.day.notes[0].courses, unclear.checks.length], [['Links', 'Harbor'], 1]);
+  assert.deepEqual(readDay({harbor: 'Closed', notes: 'Happy holidays!'}).day.notes[0].courses, ['Links']);
+  assert.deepEqual(readDay({links: '', harbor: '', notes: 'Storm'}).day.notes[0].courses, ['Links', 'Harbor']);
+  const merged = readMonth({5: {notes: 'Two day event'}}, {merges: ['E8:E9']});
+  assert.deepEqual([merged.days[4].notes.length, merged.days[5].notes.length, merged.days[6].notes.length], [1, 1, 0]);
+});
+
+test('days, dates and weekdays', () => {
+  const messages = (days, options) => readMonth(days, options).problems.map(p => p.message);
+  assert.deepEqual(messages({14: {missing: true}}), ['Mar 14 is missing from the March tab.']);
+  assert.deepEqual(messages({14: {date: 13}}), ['Mar 13 is in the March tab more than once.', 'Mar 14 is missing from the March tab.']);
+  assert.match(messages({1: {missing: true}, 2: {missing: true}, 3: {missing: true}, 4: {missing: true}})[0], /missing from the March tab: March 1, 2, 3 and 4\./);
+  assert.match(messages({14: {date: null}})[0], /^Row 17 of the March tab has shifts but no date/);
+  for (const date of [14, '14', '3/14/2027', 'Mar 14', 'March 14th, 2027', '14-Mar', '2027-03-14', {formula: 'B16+1', value: 46095}]) {
+    assert.deepEqual(messages({14: {date}}), [], JSON.stringify(date));
+  }
+  assert.deepEqual(readDay({weekday: 'Mon'}).checks, ['Mar 14 is a Sunday, but the workbook says "Mon".']);
+  assert.deepEqual(readDay({weekday: 'sun.'}).checks, []);
+  assert.deepEqual(messages({}, {title: 'March 2028 SCHEDULE'}).slice(0, 1), ['The days of the week don\'t match March 2028. Is the year in the title right?']);
+  const footnote = readMonth({}, {extraRows: [[null, null, 'Thank you all!']]});
+  assert.deepEqual([footnote.problems.length, footnote.checks.length], [0, 1]);
+  const empty = Object.fromEntries(Array.from({length: 31}, (_, i) => [i + 1, {links: '', harbor: ''}]));
+  assert.deepEqual(messages(empty), ['March 2027 has no names in it yet.']);
+});
+
+test('columns are found by their headers', () => {
+  const sheet = monthSheet('March', 2027, {2: {notes: 'H- Late start'}});
+  sheet.rows = sheet.rows.map((row, i) => i < 2 ? row : [row[0], row[1], row[3], row[4], row[2]]);
+  const tab = backend.findMonthTabs(readSheets([sheet])).tabs[0];
+  const result = plain(backend.readMonthTab(tab, finder().find));
+  assert.deepEqual([result.days[1].Links[0].name, result.days[1].Harbor[0].name, result.days[1].notes[0].note], ['Ann A', 'Ben B', 'Late start']);
+  sheet.rows[2][2] = 'Member';
+  const missing = backend.findMonthTabs(readSheets([sheet])).tabs[0];
+  assert.deepEqual(plain(backend.readMonthTab(missing, finder().find)).problems, [{day: null, message: 'The March tab has no column with the heading "Harbor".'}]);
+});
+
+test('month tabs', () => {
+  const names = sheets => {
+    const found = backend.findMonthTabs(readSheets(sheets));
+    return [plain(found.tabs.map(t => `${t.tab}: ${t.month} ${t.year}`)), plain(found.warnings)];
+  };
+  assert.deepEqual(names([
+    monthSheet('June', 2026), monthSheet('December', 2026), monthSheet('January', 2027), {name: 'Sheet1', rows: []}, {name: 'Phone list', rows: [['Ann A', 5]]}
+  ]), [['January: January 2027', 'December: December 2026'], []]);
+  assert.deepEqual(names([monthSheet('January', 2027, {}, {title: 'Januray 2027 SCHEDULE'})])[0], ['January: January 2027']);
+  assert.deepEqual(names([monthSheet('March', 2027, {}, {title: ''})]), [[], ['The tab "March" was left out, because the title in its top left cell does not say which year it is.']]);
+  assert.match(names([monthSheet('January', 2027, {}, {title: 'January 2026 SCHEDULE'})])[1][0], /was left out, because its title says January 2026/);
+  assert.match(names([monthSheet('March', 2027, {}, {tab: 'April'})])[1][0], /has the title March 2027/);
+  assert.match(names([monthSheet('March', 2027), monthSheet('March', 2027, {}, {tab: 'March (2)'})])[1][0], /both titled March 2027/);
+});
+
+test('kinds of cell', () => {
+  const [sheet] = plain(readSheets([{name: 'x', rows: [['a & <b>', {rich: ['Ann ', 'A 7-3']}, {inline: 'in "line"'}, {formula: 'A1&"x"', value: 'result'}, {formula: '1+1', value: 2}, null, 'line_x000D_end']]}]));
+  assert.deepEqual(sheet.rows[0].cells, ['a & <b>', 'Ann A 7-3', 'in "line"', 'result', 2, null, 'line\rend']);
+  assert.equal(readMonth({14: {date: 44634}}, {date1904: true}).days.length > 0, true);
+});
+
+test('files that are not workbooks', () => {
+  const refused = file => {
+    try { backend.readWorkbook(Buffer.from(file).toString('base64')); } catch (err) { return [err.uploadCode, err.message]; }
+    return ['accepted'];
+  };
+  const oldExcel = Buffer.concat([Buffer.from([0xD0, 0xCF, 0x11, 0xE0]), Buffer.alloc(508)]);
+  const good = makeWorkbook([monthSheet('March', 2027)]);
+  const cases = [
+    ['', /No workbook arrived/], ['hello', /not an Excel workbook/], [oldExcel, /older Excel file/],
+    [Buffer.concat([oldExcel, Buffer.from('EncryptedPackage', 'utf16le')]), /protected with a password/],
+    [zip({'word/document.xml': '<a/>'}), /not an Excel workbook/], [zip({'xl/workbook.bin': 'x'}), /\.xlsb/],
+    [zip({'xl/workbook.xml': '<workbook><sheets>'}), /may be damaged/], [good.subarray(0, 900), /may be damaged/],
+    [Buffer.alloc(2 * 1024 * 1024 + 10), /over 2 MB/]
+  ];
+  for (const [file, message] of cases) {
+    const [code, text] = refused(file);
+    assert.equal(code, 'BAD_FILE', String(message));
+    assert.match(text, message);
+  }
+  assert.deepEqual(refused(good), ['accepted']);
+});
+
+test('what changes', () => {
+  const shift = (day, course, slot, name, time) => ({day, course, slot, name, shift: time});
+  const before = {shifts: [shift(1, 'Links', 'Early', 'Ann A', '7-3'), shift(1, 'Links', 'Late', 'Ben B', '9-6'), shift(2, 'Links', 'Early', 'Ann A', '7-3'), shift(3, 'Harbor', 'Early', 'Cal C', '9-6'), shift(4, 'Links', 'Late', 'Ben B', '9-6')], notes: [{day: 1, course: 'Links', note: 'Pro-Am'}, {day: 2, course: 'Links', note: 'Old'}, {day: 3, course: 'Links', note: 'A'}]};
+  const after = {shifts: [shift(1, 'Links', 'Early', 'Ann A', '7-2'), shift(1, 'Links', 'Late', 'Cal C', '9-6'), shift(3, 'Harbor', 'Late', 'Cal C', '9-6'), shift(4, 'Links', 'Late', 'Ben B', '9-6'), shift(4, 'Harbor', 'Early', 'Ann A', '7-3')], notes: [{day: 1, course: 'Links', note: 'PRO-AM'}, {day: 3, course: 'Links', note: 'B'}, {day: 4, course: 'Links', note: 'New'}, {day: 4, course: 'Harbor', note: 'New'}]};
+  assert.deepEqual(plain(backend.describeChanges('March', before, after)), [
+    'Mar 1, Links: Cal C replaces Ben B (9-6).', 'Mar 1, Links: Ann A changes from 7-3 to 7-2.', 'Mar 2, Links: Ann A is removed (7-3).', 'Mar 2, Links: the note "Old" is removed.',
+    'Mar 3, Harbor: Cal C (9-6) moves from the Early spot to the Late spot.', 'Mar 3, Links: the note changes from "A" to "B".', 'Mar 4, Harbor: Ann A is added (7-3).', 'Mar 4, Links and Harbor: the note "New" is added.'
+  ]);
+  assert.deepEqual(plain(backend.describeChanges('March', after, after)), []);
+  const reversed = {shifts: after.shifts.slice().reverse(), notes: after.notes};
+  assert.deepEqual([backend.sameMonth(after, reversed), backend.sameMonth(before, after), backend.sameMonth(after, {...after, notes: []})], [true, false, false]);
+  assert.deepEqual(plain(backend.describeChanges('March', {shifts: [], notes: []}, after)), []);
+  assert.deepEqual(plain(backend.describeChanges('March', {shifts: [], notes: [{day: 2, course: 'Links', note: 'Old'}]}, after)), ['Mar 2, Links: the note "Old" is removed.']);
+});
+
+test('the starter list is seeded without nicknames', () => {
+  const nicknames = plain(backend.SEED_NICKNAMES);
+  const [starter, [nickname]] = Object.entries(nicknames)[0];
+  const row = name => [1, 'July', 'Links', 'Early', name, 'S:7-3', 2026];
+  const rows = plain(backend.seedRoster({rows: [row('Zed Z'), row('zed z'), row(nickname)]}));
+  const names = rows.map(r => r[0]);
+  assert.deepEqual(names.filter(n => /^zed z$/i.test(n)), ['Zed Z']);
+  assert.ok(!names.includes(nickname));
+  assert.deepEqual(rows.find(r => r[0] === starter), [starter, nicknames[starter].join(', ')]);
+  for (const name of Object.keys(nicknames)) assert.ok(names.includes(name), name);
+});
+
+test('only the live files can be uploaded by clasp', () => {
+  const lines = fs.readFileSync(path.join(__dirname, '../.claspignore'), 'utf8').split(/\r?\n/).filter(Boolean);
+  assert.deepEqual(lines, ['**/**', '!appsscript.json', '!Code.js', '!Xlsx.js', '!Parser.js', '!Upload.js']);
+});
+
+// ---------- The real workbooks, when they are on this computer ----------
+
+const fixtures = fixturesFolder();
+const realTest = (name, body) => test(name, {skip: fixtures ? false : 'the real workbooks are not on this computer'}, body);
+const live = name => JSON.parse(fs.readFileSync(path.join(fixtures, 'live', name + '.json'), 'utf8'));
+
+function replay(file, month, year, leaveOut, answers = {names: {}}) {
+  const entries = fs.readdirSync(path.join(fixtures, 'live')).filter(f => f !== 'notes.json').flatMap(f => live(f.replace('.json', '')).entries);
+  const schedule = {name: 'Assigned Schedule', rows: entries.map(e => [Number(e.date.split(' ')[1]), e.month, e.course, e.slot, e.name, 'S:' + e.shift, e.year])};
+  const notes = {name: 'Course Notes', rows: live('notes').notes.map(n => [n.month, n.day, n.course, n.note, n.year])};
+  const rows = backend.seedRoster(schedule).filter(r => r[0] !== leaveOut);
+  const find = backend.useAnswers({rows, table: {rows, width: 2}}, {names: {...knownNames(), ...answers.names}}).find;
+  const workbook = backend.readWorkbook(fs.readFileSync(path.join(fixtures, file)).toString('base64'));
+  const tab = backend.findMonthTabs(workbook).tabs.find(t => t.month === month && t.year === year);
+  const result = backend.readMonthTab(tab, find);
+  const next = backend.uploadedMonth(result.days), current = backend.storedMonth(schedule, notes, month, year);
+  return plain({result, next, current, changes: backend.describeChanges(month, current, next)});
+}
+const flat = (list, ...keys) => list.map(item => keys.map(k => item[k]).join('|').toLowerCase()).sort();
+
+realTest('December 2026 and January 2027 match the live site exactly', () => {
+  for (const [month, year, shifts, notes] of [['December', 2026, 104, 16], ['January', 2027, 100, 21]]) {
+    const {result, next, current, changes} = replay('workbook.xlsx', month, year);
+    assert.deepEqual([next.shifts.length, next.notes.length, result.problems, result.unknownNames, changes], [shifts, notes, [], [], []]);
+    assert.deepEqual(next.shifts.map(s => Object.values(s).join('|')).sort(), current.shifts.map(s => Object.values(s).join('|')).sort());
+    assert.deepEqual(flat(next.notes, 'day', 'course', 'note'), flat(current.notes, 'day', 'course', 'note'));
+  }
+});
+
+realTest('a name missing from the starter list is asked about', () => {
+  // Someone whose only shift anywhere is in January
+  const counts = {};
+  for (const file of fs.readdirSync(path.join(fixtures, 'live')).filter(f => f !== 'notes.json')) {
+    for (const entry of live(file.replace('.json', '')).entries) (counts[entry.name] = counts[entry.name] || []).push(entry);
+  }
+  const [only] = Object.values(counts).find(list => list.length === 1 && list[0].month === 'January' && list[0].year === 2027);
+  const unknown = replay('workbook.xlsx', 'January', 2027, only.name);
+  assert.deepEqual(unknown.result.unknownNames, [{name: only.name, days: [Number(only.date.split(' ')[1])]}]);
+  const answered = replay('workbook.xlsx', 'January', 2027, only.name, {names: {[only.name]: {newStarter: true}}});
+  assert.deepEqual([answered.result.unknownNames, answered.changes], [[], []]);
+});
+
+// The spec lists how each of these months differs from the live site. The list names people, so only its
+// length and a fingerprint are kept here. If one fails, compare the printed list with the spec.
+realTest('the other months differ only where the spec says', () => {
+  const expected = {
+    July: [9, '222d2ededfba8eca'],
+    August: [5, '9522d7e71d3a9f82'],
+    September: [7, '7c9a369b7b74832a'],
+    October: [5, 'b3a454360df5b80e'],
+    November: [4, '3144e99b0a550cc0']
+  };
+  const files = {September: 'workbook_sept.xlsx', October: 'workbook_oct.xlsx'};
+  for (const [month, wanted] of Object.entries(expected)) {
+    const {result, changes} = replay(files[month] || 'workbook.xlsx', month, 2026);
+    // The October notes on the site were typed separately, so they are not compared.
+    const lines = month === 'October' ? changes.filter(c => !c.includes(': the note ')) : changes;
+    assert.deepEqual([result.problems, result.unknownNames], [[], []], month);
+    const fingerprint = crypto.createHash('sha256').update(lines.join('\n')).digest('hex').slice(0, 16);
+    assert.deepEqual([lines.length, fingerprint], wanted, month + '\n' + lines.join('\n'));
+  }
+});
+
+realTest('the January to June 2026 tabs parse but are not offered', () => {
+  const workbook = backend.readWorkbook(fs.readFileSync(path.join(fixtures, 'workbook.xlsx')).toString('base64'));
+  const found = backend.findMonthTabs(workbook);
+  assert.deepEqual(plain(found.tabs.map(t => t.month + ' ' + t.year)), ['January 2027', 'December 2026', 'November 2026', 'August 2026', 'July 2026']);
+  assert.deepEqual(plain(found.warnings), []);
+  for (const sheet of workbook.slice(0, 6)) {
+    const tab = {tab: sheet.name, month: backend.monthIn(sheet.name), year: 2026, sheet, columns: backend.findColumns(sheet)};
+    assert.deepEqual(plain(backend.readMonthTab(tab, finder().find).problems), [], sheet.name);
+  }
+});

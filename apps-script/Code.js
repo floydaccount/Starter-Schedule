@@ -1,0 +1,231 @@
+// The Sheet's ID is kept in Script Properties, not in this public repo.
+var SHEET_ID = PropertiesService.getScriptProperties().getProperty('SHEET_ID');
+// Rows with no Year in Assigned Schedule / Course Notes are treated as this year.
+var DEFAULT_YEAR = 2026;
+
+function doGet(e) {
+  var callback = e.parameter.callback;
+  var result = handleRequest(e);
+  var json = result.getContent();
+  if (callback) {
+    return ContentService
+      .createTextOutput(callback + '(' + json + ')')
+      .setMimeType(ContentService.MimeType.JAVASCRIPT);
+  }
+  return ContentService
+    .createTextOutput(json)
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+function doPost(e) {
+  var upload = uploadRequest(e);
+  var result = upload ? handleUpload(upload) : handleRequest(e);
+  return ContentService
+    .createTextOutput(result.getContent())
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+// Year asked for by the page (null if the page didn't send one)
+function reqYear(params) {
+  var y = parseInt(params.year, 10);
+  return isNaN(y) ? null : y;
+}
+
+// Year stored in a row; blank means DEFAULT_YEAR
+function rowYear(v) {
+  var y = parseInt(v, 10);
+  return isNaN(y) ? DEFAULT_YEAR : y;
+}
+
+function out(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}
+
+// Actions that change the Sheet take turns, so two saves can't mix.
+function handleRequest(e) {
+  var action = e.parameter.action;
+  if (action === 'getRoster') return getRoster();
+  if (['submitRequest', 'clearMonth', 'appendEntries', 'saveCourseNote'].indexOf(action) < 0) return handleAction(e);
+  try {
+    return withLock(function() { return handleAction(e); });
+  } catch(err) {
+    return out({status:'error', code:err.uploadCode, message:err.message});
+  }
+}
+
+function handleAction(e) {
+  var ss = SpreadsheetApp.openById(SHEET_ID);
+  var params = e.parameter;
+  var action = params.action;
+  var year = reqYear(params);
+
+  try {
+
+    // ---------- Requests tab: Name | Month | Day | Timestamp | Year ----------
+    // Older requests have no Year; they are shown in every year so nothing is lost.
+
+    if (action === 'submitRequest') {
+      var sheet = ss.getSheetByName('Requests');
+      var name = params.name;
+      var month = params.month;
+      var days = params.days;
+      var data = sheet.getDataRange().getValues();
+      for (var i = data.length - 1; i >= 1; i--) {
+        var ry = data[i][4];
+        var yearMatch = (year === null) || ry === '' || ry === null || parseInt(ry, 10) === year;
+        if (data[i][0] === name && data[i][1] === month && yearMatch) {
+          sheet.deleteRow(i + 1);
+        }
+      }
+      var dayArray = days ? days.split(',').map(Number).filter(function(n){ return !isNaN(n); }) : [];
+      dayArray.forEach(function(day) {
+        sheet.appendRow([name, month, day, new Date().toLocaleString(), year === null ? '' : year]);
+      });
+      return out({status:'success', days:dayArray.length});
+    }
+
+    if (action === 'getRequests') {
+      var sheet = ss.getSheetByName('Requests');
+      var month = params.month;
+      var data = sheet.getDataRange().getValues();
+      var requests = {};
+      for (var i = 1; i < data.length; i++) {
+        var ry = data[i][4];
+        var yearMatch = (year === null) || ry === '' || ry === null || parseInt(ry, 10) === year;
+        if (data[i][1] === month && yearMatch) {
+          var name = data[i][0];
+          var day = Number(data[i][2]);
+          if (!requests[name]) requests[name] = [];
+          if (requests[name].indexOf(day) < 0) requests[name].push(day);
+        }
+      }
+      return out({status:'success', requests:requests});
+    }
+
+    // ---------- Assigned Schedule: DayNum | Month | Course | Slot | Name | Shift | Year ----------
+
+    if (action === 'clearMonth') {
+      // Remove this month (for the chosen year only), keep everything else, including the Year column.
+      var sheet = ss.getSheetByName('Assigned Schedule');
+      var month = params.month;
+      var allData = sheet.getDataRange().getValues();
+      var keepRows = [['DayNum','Month','Course','Slot','Name','Shift','Year']];
+      for (var i = 1; i < allData.length; i++) {
+        var r = allData[i];
+        var sameMonth = String(r[1]) === month;
+        var sameYear = (year === null) || rowYear(r[6]) === year;
+        if (!(sameMonth && sameYear)) {
+          keepRows.push([r[0], r[1], r[2], r[3], r[4], r[5], r[6] === '' ? DEFAULT_YEAR : r[6]]);
+        }
+      }
+      sheet.clearContents();
+      sheet.getRange(1, 1, keepRows.length, 7).setValues(keepRows);
+      return out({status:'success', kept:keepRows.length-1});
+    }
+
+    if (action === 'appendEntries') {
+      var sheet = ss.getSheetByName('Assigned Schedule');
+      var month = params.month;
+      var saveYear = year === null ? DEFAULT_YEAR : year;
+      var entries = JSON.parse(params.entries);
+      var newRows = [];
+      entries.forEach(function(entry) {
+        var dateStr = String(entry.date || '');
+        var parts = dateStr.split(' ');
+        var dayNum = 0;
+        for (var i = parts.length - 1; i >= 0; i--) {
+          var n = parseInt(parts[i]);
+          if (!isNaN(n) && n > 0 && n <= 31) { dayNum = n; break; }
+        }
+        var shift = String(entry.shift || '');
+        var safeShift = shift ? 'S:' + shift : '';
+        if (dayNum > 0 && String(entry.name || '')) {
+          newRows.push([dayNum, String(month), String(entry.course || ''), String(entry.slot || ''), String(entry.name || ''), safeShift, saveYear]);
+        }
+      });
+      if (newRows.length > 0) {
+        var lastRow = sheet.getLastRow();
+        sheet.getRange(lastRow + 1, 1, newRows.length, 7).setValues(newRows);
+      }
+      return out({status:'success', saved:newRows.length});
+    }
+
+    if (action === 'getSchedule') {
+      var sheet = ss.getSheetByName('Assigned Schedule');
+      var month = params.month;
+      var data = sheet.getDataRange().getValues();
+      var displayData = sheet.getDataRange().getDisplayValues();
+      var entries = [];
+      var seen = {};
+      var monthAbbr = month.substring(0,3);
+
+      for (var i = 1; i < data.length; i++) {
+        if (String(data[i][1]) !== month) continue;
+        var ry = rowYear(data[i][6]);
+        if (year !== null && ry !== year) continue;
+        var dayNum = Number(data[i][0]);
+        if (!dayNum || isNaN(dayNum) || dayNum <= 0) continue;
+        var dateStr = monthAbbr + ' ' + dayNum;
+        var course = String(data[i][2]);
+        var slot = String(data[i][3]);
+        var name = String(data[i][4]);
+        var rawShift = String(displayData[i][5] || '');
+        var shift = rawShift.indexOf('S:') === 0 ? rawShift.substring(2) : rawShift;
+        var key = ry+'|'+dateStr+'|'+course+'|'+slot+'|'+name;
+        if (!seen[key] && name) {
+          seen[key] = true;
+          entries.push({date:dateStr, month:String(data[i][1]), year:ry, course:course, slot:slot, name:name, shift:shift});
+        }
+      }
+      return out({status:'success', entries:entries});
+    }
+
+    // ---------- Course Notes: Month | Day | Course | Note | Year ----------
+
+    if (action === 'getCourseNotes') {
+      var sheet = ss.getSheetByName('Course Notes');
+      if (!sheet) return out({status:'success', notes:[]});
+      var data = sheet.getDataRange().getValues();
+      var notes = [];
+      var month = params.month || '';
+      for (var i = 1; i < data.length; i++) {
+        if (!data[i][0]) continue;
+        if (month && String(data[i][0]) !== month) continue;
+        var ry = rowYear(data[i][4]);
+        if (year !== null && ry !== year) continue;
+        notes.push({
+          month: String(data[i][0]),
+          day: Number(data[i][1]),
+          course: String(data[i][2]),
+          note: String(data[i][3]),
+          year: ry
+        });
+      }
+      return out({status:'success', notes:notes});
+    }
+
+    if (action === 'saveCourseNote') {
+      var sheet = ss.getSheetByName('Course Notes');
+      var month = params.month;
+      var day = Number(params.day);
+      var course = params.course;
+      var note = params.note;
+      var saveYear = year === null ? DEFAULT_YEAR : year;
+      var data = sheet.getDataRange().getValues();
+      for (var i = data.length - 1; i >= 1; i--) {
+        if (String(data[i][0]) === month && Number(data[i][1]) === day && String(data[i][2]) === course && rowYear(data[i][4]) === saveYear) {
+          sheet.deleteRow(i + 1);
+        }
+      }
+      if (note) {
+        sheet.appendRow([month, day, course, note, saveYear]);
+      }
+      return out({status:'success'});
+    }
+
+    return out({status:'error', message:'Unknown action'});
+
+  } catch(err) {
+    return out({status:'error', message:err.toString()});
+  }
+}
