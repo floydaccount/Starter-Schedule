@@ -1,19 +1,31 @@
 // Upload Schedule: the parts of the screen. Everything the script sends is shown as text, never as HTML.
 import { UP, upEl, upQuestions, upTitle } from './upload-state.js';
 
-// "press" says what each button does: {see, undo, more}
+// "press" says what each button does: {see, undo, more} here, {publish, undo} below
 export function upDoneCard(done,press){
   var card=upEl('div','up-card up-done'), row=upEl('div','up-row');
   card.appendChild(upEl('h2','',(done.undone?'↩ ':'✓ ')+done.heading));
   done.lines.forEach(function(t){ var line=upEl('p','',t); line.style.marginBottom='10px'; card.appendChild(line); });
   var see=upEl('button','up-btn','See '+done.title); see.onclick=press.see; row.appendChild(see);
-  if(!done.undone){
+  if(done.canUndo){
     var undo=upEl('button','up-btn up-btn-plain','Undo'); undo.onclick=press.undo; row.appendChild(undo);
   }
   var more=upEl('button','up-btn up-btn-gold',done.undone?'Upload Again':'Upload Another Month');
   more.onclick=press.more; row.appendChild(more);
   card.appendChild(row);
-  if(!done.undone) card.appendChild(upEl('p','up-hint','Undo puts back what the website had for '+done.title+' before this upload.')).style.marginTop='12px';
+  if(done.canUndo) card.appendChild(upEl('p','up-hint','Undo puts back what the website had for '+done.title+' before this upload.')).style.marginTop='12px';
+  return card;
+}
+
+// A save that stopped partway and could not be put back
+export function upPartialCard(p,press){
+  var card=upEl('div','up-card up-problems'), row=upEl('div','up-row'), title=upTitle(p);
+  card.appendChild(upEl('h2','',title+' was only partly saved'));
+  row.style.marginTop='14px';
+  card.appendChild(upEl('p','','The website may have a mix of the old and new '+title+'. Press Publish Again to finish putting your file on it, or Undo to go back to the version from before.'));
+  var again=upEl('button','up-btn','Publish Again'); again.onclick=press.publish; row.appendChild(again);
+  var undo=upEl('button','up-btn up-btn-plain','Undo'); undo.onclick=press.undo; row.appendChild(undo);
+  card.appendChild(row);
   return card;
 }
 

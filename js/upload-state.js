@@ -1,7 +1,7 @@
 // Upload Schedule: what the screen is working on, and small helpers.
 // The workbook is sent as it is. The Apps Script reads it, applies the rules and sends back a preview to show here.
 // Everything the script sends is put on the page as text, never as HTML.
-export var UP={file:null, preview:null, answers:{}, sentAnswers:'', done:null, unsure:null, askPassword:false, busy:false, saving:false, reload:false, message:'', kind:''};
+export var UP={file:null, preview:null, answers:{}, sentAnswers:'', done:null, partial:false, unsure:null, askPassword:false, busy:false, saving:false, reload:false, message:'', kind:''};
 
 export function upEl(tag,cls,text){
   var el=document.createElement(tag);
