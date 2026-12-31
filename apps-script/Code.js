@@ -88,7 +88,12 @@ function handleRequest(e) {
   if (action === 'getRoster') return getRoster();
   if (['submitRequest', 'clearMonth', 'appendEntries', 'saveCourseNote'].indexOf(action) < 0) return handleAction(e);
   try {
-    return withLock(function() { return handleAction(e); });
+    return withLock(function() {
+      var reply = handleAction(e);
+      // The Scheduler replaces the whole month, so nothing of a half-saved upload is left in it.
+      if (action === 'clearMonth') forgetUnfinished(e.parameter.month, reqYear(e.parameter));
+      return reply;
+    });
   } catch(err) {
     return out({status:'error', code:err.uploadCode, message:err.message});
   }

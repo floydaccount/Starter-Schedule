@@ -119,12 +119,20 @@ function publishUpload(request) {
     // and Undo would have nothing older to go back to. Only answers not yet remembered are kept.
     if (sameMonth(upload.current, upload.next)) {
       if (JSON.stringify(roster.rows) !== JSON.stringify(roster.table.rows)) saveTables([roster]);
+      forgetUnfinished(month, year);
       reply.unchanged = true;
       return reply;
     }
 
-    saveTables([
-      {table: upload.backups, rows: addBackup(upload.backups.rows, month, year, upload.schedule, upload.notes), role: 'undo'},
+    // If the last save of this month stopped partway, the Sheet holds a mixture. The backup from before it is the
+    // one Undo needs, so keep that and don't back up the mixture.
+    var backup = unfinishedBackup(upload.backups.rows, month, year);
+    var backups = [];
+    if (!backup) {
+      backups = [{table: upload.backups, rows: addBackup(upload.backups.rows, month, year, upload.schedule, upload.notes), role: 'undo'}];
+      backup = newestBackup(backups[0].rows, month, year);
+    }
+    saveMonth(month, year, backup, backups.concat([
       {table: upload.schedule, rows: replaceMonth(upload.schedule, month, year, upload.next.shifts.map(function(s) {
         return [s.day, month, s.course, s.slot, s.name, 'S:' + s.shift, year];
       }))},
@@ -132,7 +140,7 @@ function publishUpload(request) {
         return [month, n.day, n.course, n.note, year];
       }))},
       roster
-    ]);
+    ]));
     return reply;
   });
 }
@@ -142,13 +150,13 @@ function undoUpload(request) {
   return withLock(function() {
     var ss = openSchedule();
     var month = String(request.month), year = Number(request.year);
-    var backup = readTable(ss, 'Backups', BACKUPS_HEADER).rows.filter(isBackupOf(month, year)).pop();
+    var backup = newestBackup(readTable(ss, 'Backups', BACKUPS_HEADER).rows, month, year);
     if (!backup) fail('NO_BACKUP', 'There is no earlier version of that month to go back to.');
     var shifts = JSON.parse(backup[5]), notes = JSON.parse(backup[6]);
     var schedule = readTable(ss, 'Assigned Schedule', SCHEDULE_HEADER);
     var noteTable = readTable(ss, 'Course Notes', NOTES_HEADER);
     if (shifts.some(function(r) { return r.length > schedule.width; })) oldNameColumn(schedule);
-    saveTables([
+    saveMonth(month, year, backup, [
       {table: schedule, rows: replaceMonth(schedule, month, year, shifts)},
       {table: noteTable, rows: replaceMonth(noteTable, month, year, notes)}
     ]);
@@ -467,6 +475,10 @@ function replaceMonth(table, month, year, newRows) {
   return table.rows.filter(function(r) { return old.indexOf(r) < 0; }).concat(newRows);
 }
 
+function newestBackup(rows, month, year) {
+  return rows.filter(isBackupOf(month, year)).pop();
+}
+
 function addBackup(rows, month, year, schedule, notes) {
   var shifts = monthRows(schedule, month, year);
   var noteRows = monthRows(notes, month, year);
@@ -475,6 +487,50 @@ function addBackup(rows, month, year, schedule, notes) {
   var savedAt = Utilities.formatDate(new Date(), 'America/New_York', 'yyyy-MM-dd HH:mm:ss');
   return rows.filter(function(r) { return dropped.indexOf(r) < 0; })
     .concat([[savedAt, month, year, shifts.length, noteRows.length, JSON.stringify(shifts), JSON.stringify(noteRows)]]);
+}
+
+// Saves a month and its notes. backup is the one that holds the month as it was.
+// While this runs, a Script Property names that backup. It stays there if the save stops partway, even when
+// Google cuts the script off, so that the next publish knows the month on the Sheet is a mixture.
+function saveMonth(month, year, backup, changes) {
+  var properties = PropertiesService.getScriptProperties();
+  var key = unfinishedKey(month, year);
+  var earlier = properties.getProperty(key);
+  properties.setProperty(key, String(backup[0]));
+  try {
+    saveTables(changes);
+  } catch (err) {
+    // The rows were put back, so the month is as whole, or as mixed, as it was before.
+    if (err.uploadCode !== 'PARTIAL') {
+      if (earlier === null) properties.deleteProperty(key);
+      else properties.setProperty(key, earlier);
+    }
+    throw err;
+  }
+  forgetUnfinished(month, year);
+}
+
+function unfinishedKey(month, year) {
+  return 'unfinished ' + month + ' ' + year;
+}
+
+// The backup from before a save that stopped partway, or null if the month on the Sheet is whole
+function unfinishedBackup(backups, month, year) {
+  var newest = newestBackup(backups, month, year);
+  var savedAt = PropertiesService.getScriptProperties().getProperty(unfinishedKey(month, year));
+  return newest && String(newest[0]) === savedAt ? newest : null;
+}
+
+// Called once a month is whole again. year null means every year. The save itself went well by then,
+// so a problem here must not be reported as a failed save.
+function forgetUnfinished(month, year) {
+  try {
+    var properties = PropertiesService.getScriptProperties();
+    var keys = year === null ? properties.getKeys().filter(function(key) { return key.indexOf('unfinished ' + month + ' ') === 0; }) : [unfinishedKey(month, year)];
+    keys.forEach(function(key) { properties.deleteProperty(key); });
+  } catch (err) {
+    console.error('Could not forget the unfinished save of ' + month + ': ' + err.stack);
+  }
 }
 
 // Saves several tabs so that either all of them change or none do.

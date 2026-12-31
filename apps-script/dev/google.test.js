@@ -96,6 +96,33 @@ googleTest('a save that cannot be put back says so, and Undo repairs it', async 
   await hook('reset', {tabs: TABS});
 });
 
+googleTest('after a save that stopped partway, Undo still brings back the month from before it', async () => {
+  const requests = {
+    publish: upload('publishUpload', file({1: {links: 'Cal C 7-3', notes: 'New'}}), {tab: 'March'}),
+    other: upload('publishUpload', file({1: {links: 'Cal C 9-5', notes: 'Newer'}}), {tab: 'March'}),
+    undo, clear: {action: 'clearMonth', month: 'March', year: 2027}
+  };
+  const step = (request, write = 0, forGood = true) => ({request, write, forGood});
+  const runs = [
+    [step('publish', 2), step('publish'), step('undo')],
+    [step('publish', 2), step('publish', 1), step('publish', 1, false), step('publish'), step('undo')],
+    [step('publish'), step('undo', 1), step('publish'), step('undo')],
+    // Once the month is whole again, the next publish backs it up as usual.
+    [step('publish', 4), step('publish'), step('other'), step('undo')],
+    [step('publish', 2), step('undo'), step('publish'), step('other'), step('undo')],
+    [step('publish', 2), step('clear'), step('publish'), step('undo')]
+  ];
+  assert.deepEqual(await hook('runSteps', {tabs: TABS, requests, runs}), [
+    {replies: ['PARTIAL', 'success', 'success'], restored: 2, asBefore: true},
+    {replies: ['PARTIAL', 'PARTIAL', 'SERVER', 'success', 'success'], restored: 2, asBefore: true},
+    {replies: ['success', 'PARTIAL', 'success', 'success'], restored: 2, asBefore: true},
+    {replies: ['PARTIAL', 'success', 'success', 'success'], restored: 62, asBefore: false},
+    {replies: ['PARTIAL', 'success', 'success', 'success', 'success'], restored: 62, asBefore: false},
+    {replies: ['PARTIAL', 'success', 'success', 'success'], restored: 0, asBefore: false}
+  ]);
+  await hook('reset', {tabs: TABS});
+});
+
 googleTest('publish, new starters and nicknames, then undo', async () => {
   const before = await contents();
   const days = {1: {links: 'Zed Z 7-3, Bennie 9-6', notes: '=1+1'}, 2: {notes: '11:00'}, 3: {notes: '@home - 7-3'}, 4: {notes: 'L- +5 carts'}};

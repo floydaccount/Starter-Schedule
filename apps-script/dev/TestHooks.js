@@ -52,7 +52,7 @@ function reset_(tabs) {
     sheet.getRange(1, 1, sheet.getMaxRows(), sheet.getMaxColumns()).setNumberFormat('General');
     writeRows(sheet, tabs[name], 0);
   });
-  PropertiesService.getScriptProperties().setProperties({ADMIN_PASSWORD: TEST_PASSWORD_, SHEET_ID: 'the test Sheet'});
+  PropertiesService.getScriptProperties().setProperties({ADMIN_PASSWORD: TEST_PASSWORD_, SHEET_ID: 'the test Sheet'}, true);
   CacheService.getScriptCache().remove('wrongPasswords');
   SpreadsheetApp.flush();
 }
@@ -150,6 +150,22 @@ var TESTS_ = {
         result.undone = sameRows_(contents_(), before, body.columns);
       }
       return result;
+    });
+  },
+
+  // Runs lists of steps, each from a fresh Sheet. A step names a request, and can break one of its writes, or
+  // that write and all later ones (forGood) so the old rows can't be put back.
+  runSteps: function(body) {
+    return body.runs.map(function(steps) {
+      reset_(body.tabs);
+      var before = contents_();
+      var replies = steps.map(function(step) {
+        var request = body.requests[step.request];
+        if (!request.password) return ask_(handleRequest, request);
+        return step.write ? withBrokenWrite_(request, step.write, 'after', step.forGood) : JSON.parse(handleUpload(request).getContent());
+      });
+      var last = replies[replies.length - 1];
+      return {replies: replies.map(function(r) { return r.code || r.status; }), restored: last.restored, asBefore: sameRows_(contents_(), before)};
     });
   },
 
