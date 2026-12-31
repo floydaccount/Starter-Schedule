@@ -229,18 +229,22 @@ googleTest('the real December and January workbooks, start to finish', async () 
   const fileBase64 = fs.readFileSync(path.join(fixtures, 'workbook.xlsx')).toString('base64');
   await hook('reset', {tabs: realTabs('January 2027')});
   const december = await post(upload('previewUpload', fileBase64, {tab: 'December', answers: {names: knownNames()}}));
-  assert.deepEqual([december.currentCount, december.newCount, december.changes, december.canPublish], [104, 104, [], true]);
+  assert.deepEqual([december.currentCount, december.newCount, december.changes.length, december.canPublish], [104, 104, 5, true]);
+  assert.ok(december.changes.every(c => / the note .* is removed\.$/.test(c)), 'only the notes that the site has on both courses because their color was ignored');
   const january = await post(upload('previewUpload', fileBase64));
   assert.deepEqual([january.tab, january.year, january.currentCount, january.newCount, january.changes, january.tabs.length], ['January', 2027, 0, 100, [], 5]);
 
   const answers = {names: Object.fromEntries(january.unknownNames.map(u => [u.name, knownNames()[u.name] || {newStarter: true}]))};
-  assert.deepEqual(await post(upload('publishUpload', fileBase64, {tab: 'January', answers})), {status: 'success', month: 'January', year: 2027, saved: 100, notesSaved: 21, replaced: 0});
+  assert.deepEqual(await post(upload('publishUpload', fileBase64, {tab: 'January', answers})), {status: 'success', month: 'January', year: 2027, saved: 100, notesSaved: 17, replaced: 0});
   const live = name => JSON.parse(fs.readFileSync(path.join(fixtures, 'live', name + '.json'), 'utf8'));
   const sorted = list => list.map(item => JSON.stringify(item)).sort();
   const lower = list => sorted(list).map(text => text.toLowerCase());
   const [schedule, notes, otherMonth] = await Promise.all([{action: 'getSchedule', month: 'January', year: 2027}, {action: 'getCourseNotes'}, {action: 'getSchedule', month: 'October', year: 2026}].map(async p => JSON.parse((await getJson(p)).text)));
   assert.deepEqual(sorted(schedule.entries), sorted(live('January-2027').entries));
-  assert.deepEqual(lower(notes.notes), lower(live('notes').notes));
+  // January's notes that the site has on both courses, though their color says one
+  const oneCourse = {3: 'Harbor', 4: 'Links', 23: 'Harbor', 24: 'Links'};
+  const corrected = live('notes').notes.filter(n => !(n.month === 'January' && n.year === 2027 && oneCourse[n.day]) || n.course === oneCourse[n.day]);
+  assert.deepEqual(lower(notes.notes), lower(corrected));
   assert.deepEqual(otherMonth.entries, live('October-2026').entries);
   assert.deepEqual(await post({...undo, month: 'January'}), {status: 'success', restored: 0, notesRestored: 0});
 }, fixtures);

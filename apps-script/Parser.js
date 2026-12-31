@@ -161,7 +161,7 @@ function readMonthTab(tab, findName) {
   return result;
 }
 
-// -> [{day, weekday, Links, Harbor, notes}] as typed, in day order, one per day
+// -> [{day, weekday, Links, Harbor, notes, noteColor}] as typed, in day order, one per day
 function readDayRows(tab, problem, check) {
   var length = daysInMonth(tab.month, tab.year);
   var days = {};
@@ -183,7 +183,7 @@ function readDayRows(tab, problem, check) {
     } else if (days[day]) {
       problem(day, dayLabel(tab.month, day) + ' is in the ' + tab.tab + ' tab more than once.');
     } else {
-      days[day] = {day: day, weekday: tidy(row.cells[0]), Links: links, Harbor: harbor, notes: notes};
+      days[day] = {day: day, weekday: tidy(row.cells[0]), Links: links, Harbor: harbor, notes: notes, noteColor: row.colors[tab.columns.notes]};
     }
   });
   return Object.keys(days).map(function(day) { return days[day]; });
@@ -381,29 +381,53 @@ function checkTwiceInOneDay(day, month, check) {
 
 // ---------- Course notes ----------
 
+// Green cells are for Links and blue ones for Harbor, in any shade. White, grey, black and other colors say nothing.
+function courseOfColor(rgb) {
+  if (!rgb) return null;
+  var parts = [0, 2, 4].map(function(at) { return parseInt(rgb.substr(at, 2), 16) / 255; });
+  var red = parts[0], green = parts[1], blue = parts[2];
+  var max = Math.max(red, green, blue), min = Math.min(red, green, blue), range = max - min;
+  if (range < 0.04 || range / (1 - Math.abs(max + min - 1)) < 0.25) return null; // too pale, dark or grey to have a color
+  var hue = 60 * (max === red ? (green - blue) / range : max === green ? 2 + (blue - red) / range : 4 + (red - green) / range);
+  if (hue >= 75 && hue < 165) return 'Links';
+  if (hue >= 180 && hue < 260) return 'Harbor';
+  return null;
+}
+
 // Decides which course a note belongs to. -> {courses, note}
 function placeNote(row, day, month, findName, check) {
   var note = row.notes;
   var working = COURSES.filter(function(course) { return day[course].length; });
   var everyone = working.length ? working : COURSES;
+  var colored = courseOfColor(row.noteColor);
   var m;
+  // What the note says comes before its color.
+  function fromText(courses, text) {
+    if (colored && courses.length === 1 && courses[0] !== colored) {
+      check(row.day, dayLabel(month, row.day) + ': the note "' + note + '" is in the color for ' + colored + ', but it says ' + courses[0] + ', so it goes on ' + courses[0] + '.');
+    }
+    return {courses: courses, note: text};
+  }
 
   // 1. "H- Opens late" or "Night golf-H"
-  if ((m = /^(H\s*[\/&]\s*L|L\s*[\/&]\s*H|H|L)\s*[-\u2013\u2014]\s*(.+)$/i.exec(note))) return {courses: codeCourses(m[1]), note: m[2]};
-  if ((m = /\S\s*[-\u2013\u2014]\s*(H\s*[\/&]\s*L|L\s*[\/&]\s*H|H|L)$/i.exec(note))) return {courses: codeCourses(m[1]), note: note};
+  if ((m = /^(H\s*[\/&]\s*L|L\s*[\/&]\s*H|H|L)\s*[-\u2013\u2014]\s*(.+)$/i.exec(note))) return fromText(codeCourses(m[1]), m[2]);
+  if ((m = /\S\s*[-\u2013\u2014]\s*(H\s*[\/&]\s*L|L\s*[\/&]\s*H|H|L)$/i.exec(note))) return fromText(codeCourses(m[1]), note);
 
   // 2. "Links opens at noon"
   var named = COURSES.filter(function(course) { return note.toLowerCase().indexOf(course.toLowerCase()) >= 0; });
-  if (named.length) return {courses: named, note: note};
+  if (named.length) return fromText(named, note);
 
-  // 3. "Ann Float"
+  // 3. A green or blue cell
+  if (colored) return {courses: [colored], note: note};
+
+  // 4. "Ann Float"
   if ((m = /^(.+?)\s+float[^a-z]*$/i.exec(note))) {
     var at = whereWorking(m[1], day, findName);
     if (at) return {courses: at, note: note};
     check(row.day, dayLabel(month, row.day) + ': the note "' + note + '" does not match exactly one person working that day, so it goes on ' + listNames(everyone) + '.');
   }
 
-  // 4. Anything else
+  // 5. Anything else
   return {courses: everyone, note: note};
 }
 
