@@ -5,44 +5,48 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Starter Schedule</title>
-<link rel="stylesheet" href="css/site.css?v=2779ae08">
-<link rel="stylesheet" href="css/upload.css?v=2779ae08">
+<link rel="stylesheet" href="css/site.css?v=8ece69d2">
+<link rel="stylesheet" href="css/upload.css?v=8ece69d2">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <!-- Browsers keep files for a while, so an update could mix old and new ones. The v= changes with every update.
      tests/site.test.mjs checks that every module is listed here and says what v should be. -->
 <script type="importmap">
 { "imports": {
-  "./js/assignments.js":       "./js/assignments.js?v=2779ae08",
-  "./js/backend.js":           "./js/backend.js?v=2779ae08",
-  "./js/config.js":            "./js/config.js?v=2779ae08",
-  "./js/course-notes.js":      "./js/course-notes.js?v=2779ae08",
-  "./js/csv-upload.js":        "./js/csv-upload.js?v=2779ae08",
-  "./js/dates.js":             "./js/dates.js?v=2779ae08",
-  "./js/days-off.js":          "./js/days-off.js?v=2779ae08",
-  "./js/excel-download.js":    "./js/excel-download.js?v=2779ae08",
-  "./js/hours.js":             "./js/hours.js?v=2779ae08",
-  "./js/login.js":             "./js/login.js?v=2779ae08",
-  "./js/matrix.js":            "./js/matrix.js?v=2779ae08",
-  "./js/person.js":            "./js/person.js?v=2779ae08",
-  "./js/requests-calendar.js": "./js/requests-calendar.js?v=2779ae08",
-  "./js/requests-view.js":     "./js/requests-view.js?v=2779ae08",
-  "./js/schedule-2026.js":     "./js/schedule-2026.js?v=2779ae08",
-  "./js/schedule-table.js":    "./js/schedule-table.js?v=2779ae08",
-  "./js/scheduler-list.js":    "./js/scheduler-list.js?v=2779ae08",
-  "./js/scheduler-month.js":   "./js/scheduler-month.js?v=2779ae08",
-  "./js/scheduler.js":         "./js/scheduler.js?v=2779ae08",
-  "./js/search.js":            "./js/search.js?v=2779ae08",
-  "./js/starters.js":          "./js/starters.js?v=2779ae08",
-  "./js/state.js":             "./js/state.js?v=2779ae08",
-  "./js/tabs.js":              "./js/tabs.js?v=2779ae08",
-  "./js/upload-cards.js":      "./js/upload-cards.js?v=2779ae08",
-  "./js/upload-request.js":    "./js/upload-request.js?v=2779ae08",
-  "./js/upload-state.js":      "./js/upload-state.js?v=2779ae08",
-  "./js/upload.js":            "./js/upload.js?v=2779ae08",
-  "./js/year.js":              "./js/year.js?v=2779ae08"
+  "./js/assignments.js":       "./js/assignments.js?v=8ece69d2",
+  "./js/backend.js":           "./js/backend.js?v=8ece69d2",
+  "./js/config.js":            "./js/config.js?v=8ece69d2",
+  "./js/course-notes.js":      "./js/course-notes.js?v=8ece69d2",
+  "./js/csv-upload.js":        "./js/csv-upload.js?v=8ece69d2",
+  "./js/dates.js":             "./js/dates.js?v=8ece69d2",
+  "./js/days-off.js":          "./js/days-off.js?v=8ece69d2",
+  "./js/excel-download.js":    "./js/excel-download.js?v=8ece69d2",
+  "./js/hours.js":             "./js/hours.js?v=8ece69d2",
+  "./js/login.js":             "./js/login.js?v=8ece69d2",
+  "./js/matrix.js":            "./js/matrix.js?v=8ece69d2",
+  "./js/names-cards.js":      "./js/names-cards.js?v=8ece69d2",
+  "./js/names-rules.js":      "./js/names-rules.js?v=8ece69d2",
+  "./js/names.js":            "./js/names.js?v=8ece69d2",
+  "./js/person.js":            "./js/person.js?v=8ece69d2",
+  "./js/requests-calendar.js": "./js/requests-calendar.js?v=8ece69d2",
+  "./js/requests-view.js":     "./js/requests-view.js?v=8ece69d2",
+  "./js/schedule-data.js":     "./js/schedule-data.js?v=8ece69d2",
+  "./js/schedule-table.js":    "./js/schedule-table.js?v=8ece69d2",
+  "./js/scheduler-list.js":    "./js/scheduler-list.js?v=8ece69d2",
+  "./js/scheduler-month.js":   "./js/scheduler-month.js?v=8ece69d2",
+  "./js/scheduler.js":         "./js/scheduler.js?v=8ece69d2",
+  "./js/search.js":            "./js/search.js?v=8ece69d2",
+  "./js/starters.js":          "./js/starters.js?v=8ece69d2",
+  "./js/state.js":             "./js/state.js?v=8ece69d2",
+  "./js/tabs.js":              "./js/tabs.js?v=8ece69d2",
+  "./js/up-screen.js":        "./js/up-screen.js?v=8ece69d2",
+  "./js/upload-cards.js":      "./js/upload-cards.js?v=8ece69d2",
+  "./js/upload-request.js":    "./js/upload-request.js?v=8ece69d2",
+  "./js/upload-state.js":      "./js/upload-state.js?v=8ece69d2",
+  "./js/upload.js":            "./js/upload.js?v=8ece69d2",
+  "./js/year.js":              "./js/year.js?v=8ece69d2"
 } }
 </script>
-<script type="module" src="js/main.js?v=2779ae08"></script>
+<script type="module" src="js/main.js?v=8ece69d2"></script>
 </head>
 <body>
 <div id="login-screen">
@@ -61,6 +65,10 @@
     <h1><span id="year-title">2026</span> Starter Schedule</h1>
     <p>Links &amp; Harbor Courses</p>
     <div id="coverage-badge">Year: <select id="year-select" style="font-family:Georgia,serif;font-size:13px;padding:2px 6px;border-radius:6px;border:1px solid #c8b87a;"></select></div>
+  </div>
+  <div id="names-status" role="status" style="display:none;align-items:center;flex-wrap:wrap;gap:12px;background:#fff8e1;color:#1a1a1a;border:1px solid #c8a000;border-radius:8px;padding:10px 16px;margin-bottom:14px;font-size:15px;">
+    <span id="names-status-text"></span>
+    <button id="names-retry" style="padding:8px 18px;background:#1a3a1a;color:#e8d8a0;border:none;border-radius:8px;cursor:pointer;font-family:Georgia,serif;font-size:14px;">Try Again</button>
   </div>
   <div id="tab-bar">
     <button class="tab-btn active" id="tab-search">Schedule</button>
@@ -147,6 +155,7 @@
         <button id="sched-save" style="padding:9px 18px;background:#1a3a1a;color:#e8d8a0;border:none;border-radius:8px;cursor:pointer;font-family:Georgia,serif;font-size:14px;">Save Schedule</button>
         <button id="sched-requests" style="padding:9px 18px;background:#8b4a00;color:#fff;border:none;border-radius:8px;cursor:pointer;font-family:Georgia,serif;font-size:14px;">View All Requests</button>
         <button id="sched-upload" style="padding:9px 18px;background:#1a6b3a;color:#fff;border:none;border-radius:8px;cursor:pointer;font-family:Georgia,serif;font-size:14px;font-weight:bold;">📤 Upload Schedule</button>
+        <button id="sched-names" style="padding:9px 18px;background:#5a3a7a;color:#fff;border:none;border-radius:8px;cursor:pointer;font-family:Georgia,serif;font-size:14px;font-weight:bold;">👥 Clean Up Names</button>
       </div>
     </div>
     <div id="save-status" style="font-size:13px;color:#1a6b3a;margin-bottom:12px;"></div>
@@ -199,11 +208,11 @@
   </div>
 </div>
 
-<!-- UPLOAD SCHEDULE OVERLAY -->
+<!-- UPLOAD SCHEDULE AND CLEAN UP NAMES OVERLAY (js/up-screen.js) -->
 <div id="upload-overlay">
   <div class="up-page">
     <div class="up-top">
-      <h1>Upload Schedule</h1>
+      <h1 id="up-title"></h1>
       <button id="up-back" class="up-btn up-btn-gold">← Back to Scheduler</button>
     </div>
     <form id="up-form" class="up-card">
@@ -213,16 +222,14 @@
           <input type="password" id="up-password" class="up-input" autocomplete="off">
         </div>
       </div>
-      <div id="up-file-row">
-        <div class="up-row" style="margin-top:16px;">
-          <button type="button" id="up-choose" class="up-btn up-btn-blue">📤 Choose Excel File</button>
-          <input type="file" id="up-file" accept=".xlsx,.xlsm,.xls" style="display:none;">
-          <span id="up-file-name" class="up-file-name"></span>
-        </div>
-        <div class="up-row">
-          <button type="submit" id="up-show" class="up-btn">Show Preview</button>
-          <span class="up-hint">You will see a preview first. Nothing on the website changes until you press Publish.</span>
-        </div>
+      <div id="up-file-row" class="up-row">
+        <button type="button" id="up-choose" class="up-btn up-btn-blue">📤 Choose Excel File</button>
+        <input type="file" id="up-file" accept=".xlsx,.xlsm,.xls" style="display:none;">
+        <span id="up-file-name" class="up-file-name"></span>
+      </div>
+      <div id="up-show-row" class="up-row">
+        <button type="submit" id="up-show" class="up-btn"></button>
+        <span id="up-hint" class="up-hint"></span>
       </div>
     </form>
     <div id="up-results"></div>

@@ -1,19 +1,20 @@
 // Upload Schedule: the parts of the screen. Everything the script sends is shown as text, never as HTML.
-import { UP, upEl, upQuestions, upTitle } from './upload-state.js';
+import { upEl } from './up-screen.js';
+import { UP, upQuestions, upTitle } from './upload-state.js';
 
-// "press" says what each button does: {see, undo, more} here, {publish, undo} below
+// How it went, used by Clean Up Names too. "done" has the wording, and "press" what each button does: {see, undo, more}.
 export function upDoneCard(done,press){
   var card=upEl('div','up-card up-done'), row=upEl('div','up-row');
   card.appendChild(upEl('h2','',(done.undone?'↩ ':'✓ ')+done.heading));
   done.lines.forEach(function(t){ var line=upEl('p','',t); line.style.marginBottom='10px'; card.appendChild(line); });
-  var see=upEl('button','up-btn','See '+done.title); see.onclick=press.see; row.appendChild(see);
+  if(press.see){ var see=upEl('button','up-btn','See '+done.title); see.onclick=press.see; row.appendChild(see); }
   if(done.canUndo){
     var undo=upEl('button','up-btn up-btn-plain','Undo'); undo.onclick=press.undo; row.appendChild(undo);
   }
-  var more=upEl('button','up-btn up-btn-gold',done.undone?'Upload Again':'Upload Another Month');
+  var more=upEl('button','up-btn up-btn-gold',done.more);
   more.onclick=press.more; row.appendChild(more);
   card.appendChild(row);
-  if(done.canUndo) card.appendChild(upEl('p','up-hint','Undo puts back what the website had for '+done.title+' before this upload.')).style.marginTop='12px';
+  if(done.canUndo) card.appendChild(upEl('p','up-hint',done.undoHint)).style.marginTop='12px';
   return card;
 }
 
@@ -76,7 +77,7 @@ export function upQuestionCard(p,answered){
   return card;
 }
 
-function upList(items){
+export function upList(items){
   var ul=upEl('ul');
   items.forEach(function(t){ ul.appendChild(upEl('li','',t)); });
   return ul;

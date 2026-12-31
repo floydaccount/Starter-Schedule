@@ -1,16 +1,20 @@
-// By Person tab.
-import { STATIC_YEAR } from './dates.js';
-import { RAW_DATA } from './schedule-2026.js';
+// By Person tab: everything one starter works in the chosen year.
+import { readSchedule } from './schedule-data.js';
 import { buildTable, buildTotals } from './schedule-table.js';
-import { state } from './state.js';
 
-var MONTHS=['January','February','March','April','May','June'];
+var personToken = 0; // counts choices, so a slow answer to an old one can be ignored
 
 export function selectPerson(name){
-  var d=document.getElementById('person-detail'),c=document.getElementById('person-shift-count');
-  if(!name){d.innerHTML='<div class="empty">Select a name above</div>';c.textContent='';return;}
-  var rows=(state.year===STATIC_YEAR)?RAW_DATA.filter(function(e){return e.name===name;}):[];
-  rows.sort(function(a,b){var mi=MONTHS.indexOf(a.month)-MONTHS.indexOf(b.month);if(mi!==0)return mi;return parseInt(a.date.split(' ')[1])-parseInt(b.date.split(' ')[1]);});
-  c.textContent=rows.length+' shift'+(rows.length!==1?'s':'')+' scheduled';
-  d.innerHTML='<div id="person-name">'+name+'</div>'+buildTable(rows,false)+'<div class="totals-bar">'+buildTotals(rows)+'</div>';
+  var d=document.getElementById('person-detail'),c=document.getElementById('person-shift-count'),myToken=++personToken;
+  c.textContent='';
+  if(!name){d.innerHTML='<div class="empty">Select a name above</div>';return;}
+  d.innerHTML='<div class="empty">Loading...</div>';
+  readSchedule('All').then(function(all){
+    if(myToken!==personToken) return;
+    var rows=all.filter(function(e){return e.name===name;});
+    c.textContent=rows.length+' shift'+(rows.length!==1?'s':'')+' scheduled';
+    d.innerHTML='<div id="person-name">'+name+'</div>'+buildTable(rows,false)+'<div class="totals-bar">'+buildTotals(rows)+'</div>';
+  }).catch(function(){
+    if(myToken===personToken) d.innerHTML='<div class="empty">Error loading the schedule. Please try again.</div>';
+  });
 }

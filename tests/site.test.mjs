@@ -99,3 +99,8 @@ test('away from localhost, ?backend= is ignored', async () => {
 test('config.js is the only file that names a script address', () => {
   for (const file of ['index.html', ...modules]) if (file !== 'js/config.js') assert.doesNotMatch(read(file), /script\.google\.com/, file);
 });
+
+test('no shifts or starter names are written into the page', () => {
+  assert.ok(!modules.includes('js/schedule-2026.js'));
+  for (const file of ['index.html', ...modules]) assert.doesNotMatch(read(file), /[{,] *(shift|name): ?["']\w/, file);
+});

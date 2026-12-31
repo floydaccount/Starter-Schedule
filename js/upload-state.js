@@ -1,20 +1,11 @@
 // Upload Schedule: what the screen is working on, and small helpers.
 // The workbook is sent as it is. The Apps Script reads it, applies the rules and sends back a preview to show here.
-// Everything the script sends is put on the page as text, never as HTML.
-export var UP={file:null, preview:null, answers:{}, sentAnswers:'', done:null, partial:false, unsure:null, askPassword:false, busy:false, saving:false, reload:false, message:'', kind:''};
+import { upNewScreen } from './up-screen.js';
 
-export function upEl(tag,cls,text){
-  var el=document.createElement(tag);
-  if(cls) el.className=cls;
-  if(text!==undefined) el.textContent=text;
-  return el;
-}
-
-export function upById(id){ return document.getElementById(id); }
+export var UP=upNewScreen({title:'Upload Schedule', show:'Show Preview', hint:'You will see a preview first. Nothing on the website changes until you press Publish.',
+  file:null, preview:null, answers:{}, sentAnswers:'', done:null, partial:false});
 
 export function upTitle(p){ return p.month+' '+p.year; }
-
-export function upCount(n,word){ return n+' '+word+(n===1?'':'s'); }
 
 // The script treats names as the same when only capitals, spaces or periods differ
 function upPlain(name){ return String(name).replace(/[.\s]/g,'').toLowerCase(); }
