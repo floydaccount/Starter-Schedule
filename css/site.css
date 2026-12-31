@@ -42,7 +42,10 @@ header{position:sticky;top:0;z-index:10;background:var(--green);color:var(--gold
 #status{position:fixed;top:calc(var(--head) + 6px);left:50%;transform:translateX(-50%);z-index:9;background:var(--gold-pale);padding:4px 14px;font-size:16px;white-space:nowrap;pointer-events:none;} #status.bad{position:static;transform:none;white-space:normal;pointer-events:auto;}
 
 /* The month: on a phone a line of shifts for each day, Links left and Harbor right */
-.page{padding:0 8px;} .bar{display:flex;flex-wrap:wrap;align-items:center;gap:0 14px;padding:6px 0;margin:0;} .needs{color:var(--red);} .needs .link{color:inherit;min-height:40px;} .bar select{width:150px;} .hrs{font-size:21px;color:var(--green);}
+.page{padding:0 8px;} .bar,.under{display:flex;flex-wrap:wrap;align-items:center;gap:0 14px;} .bar{padding:6px 0;} .under .needs{padding-bottom:2px;} .needs{color:var(--red);} .needs .link{color:inherit;min-height:40px;} #show{position:relative;width:150px;} /* like the browser's own lists, but several names can be ticked */
+#show summary{display:flex;align-items:center;justify-content:space-between;min-height:44px;padding:0 10px;border:1px solid var(--soft);border-radius:4px;background:var(--card);cursor:pointer;list-style:none;} #show summary::-webkit-details-marker{display:none;} #show summary span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;} #show summary::after{content:'';flex:none;width:8px;height:8px;margin:-4px 2px 0 8px;border:solid var(--ink);border-width:0 2px 2px 0;transform:rotate(45deg);}
+#show-list{background:var(--card);overflow-y:auto;overscroll-behavior:contain;padding:4px 10px 8px;} #show #show-list{position:absolute;top:calc(100% + 4px);left:0;z-index:8;width:270px;max-height:min(65vh,620px);border:2px solid var(--green);}
+#show-list label{display:flex;align-items:center;gap:9px;min-height:40px;cursor:pointer;} #show-list input{width:20px;height:20px;flex:none;accent-color:var(--links);} #show-list small{margin-left:auto;font-size:15px;color:var(--soft);font-variant-numeric:tabular-nums lining-nums;} #show-list .every{border-bottom:1px solid var(--rule);font-weight:bold;} #show-list p{margin-top:6px;border-top:1px solid var(--rule);padding-top:4px;color:var(--soft);} #show-list .off{color:var(--soft);cursor:default;} .hrs{font-size:21px;color:var(--green);}
 .key{margin-left:auto;font-size:16px;} .key i{display:inline-block;width:14px;height:14px;margin:0 4px 0 12px;vertical-align:-1px;background:var(--links);} .key .harbor{background:var(--harbor);}
 .heads{display:grid;grid-template-columns:46px 1fr 1fr;gap:4px;position:sticky;top:var(--head);z-index:4;background:var(--page);font-size:16px;padding:2px 0;}
 .cal .dow,.blank{display:none;}
@@ -83,7 +86,7 @@ dialog{margin:auto;border:2px solid var(--green);background:var(--card);color:va
 .hours thead th{position:sticky;top:0;z-index:2;background:var(--green);color:var(--gold-pale);padding:0;border:0;} .hours thead .total{border-left:10px solid var(--cream);} .hours thead tr > :first-child{z-index:3;padding:0;} .hours thead button{width:100%;min-height:40px;padding:0 9px;font-weight:bold;text-align:inherit;} .hours thead button:hover{text-decoration:underline;} .arrow{font-size:14px;margin-right:4px;} .hours thead [aria-sort]{background:var(--links);}
 .hours tfoot tr > *{position:sticky;bottom:0;z-index:2;background:var(--gold-pale);border:0;} .hours tfoot .total{border-left:10px solid var(--cream);} .hours tfoot tr > :first-child{z-index:3;font-weight:bold;} .hours .mine > :first-child{font-weight:bold;background:var(--gold-pale);}
 
-@media (max-width:999px){ #save-bar .btn{flex:1 1 100%;} .notes:not(:empty){padding-bottom:4px;} }
+@media (max-width:999px){ .bar{position:sticky;top:var(--head);z-index:5;gap:6px;flex-wrap:nowrap;background:var(--page);} .bar .btn{padding:4px 9px;white-space:nowrap;} #show{flex:1;width:auto;min-width:0;} .bar ~ .heads{top:calc(var(--head) + 56px);} .bar ~ .cal .day{scroll-margin-top:calc(var(--head) + 84px);} #save-bar .btn{flex:1 1 100%;} .notes:not(:empty){padding-bottom:4px;} }
 @media (min-width:1000px){
   :root{--tabs:0px;}
   .only-wide{display:revert;} .only-phone{display:none;}
@@ -97,9 +100,14 @@ dialog{margin:auto;border:2px solid var(--green);background:var(--card);color:va
   .notes{align-self:center;} .plus{align-self:start;width:28px;min-height:24px;} .cal .crew{grid-template-columns:1fr;gap:2px;align-content:start;} .cal .crew > div{gap:2px;} .cal .s{min-height:0;padding-block:0;line-height:1.28;}
   .now{margin:0;} .hours th,.hours td{height:30px;} .hours thead button{min-height:34px;} .hours .total{position:sticky;right:0;z-index:1;} .hours thead .total,.hours tfoot .total{z-index:3;}
 }
+@media (min-width:1200px){ /* a panel beside the month that is always there, like the filters of a shop, so nothing sits above the calendar */
+  .beside{display:grid;grid-template-columns:212px minmax(0,1fr);gap:12px;padding-top:10px;} .beside .cal,.my .cal{min-height:calc(100vh - var(--head) - 20px);}
+  .side{position:sticky;top:calc(var(--head) + 10px);height:calc(100vh - var(--head) - 20px);display:flex;flex-direction:column;gap:8px;} .has-bar .side{height:calc(100vh - var(--head) - 88px);}
+  .side .lists{display:grid;gap:6px;margin:0;} .side .lists .btn{min-height:38px;} .side #show-list{flex:1;min-height:120px;border:1px solid var(--rule);} .side #show-list label{min-height:27px;} .side #show-list input{width:17px;height:17px;} .side .key{margin:0;} .side .key i:first-child{margin-left:0;} .side .how{line-height:1.3;} .side .needs .link{min-height:28px;}
+}
 @media (min-width:1280px){ .brand{display:block;width:185px;} }
 @media (min-width:1200px){ /* room for the next shift and today beside the month, so it all fits without scrolling */
   .my{display:grid;grid-template:"m next" auto "m now" auto "m sum" auto "m foot" 1fr/minmax(0,1fr) 270px;gap:0 14px;padding-top:10px;padding-bottom:10px;}
-  .next{grid-area:next;padding-top:0;} .now{grid-area:now;padding:10px;} .now .crew{grid-template-columns:1fr;} .sum{grid-area:sum;padding-top:14px;} .foot{grid-area:foot;align-self:end;text-align:left;} .the-month{grid-area:m;} .my .cal{min-height:calc(100vh - var(--head) - 20px);} .my .key{margin:4px 0;} .my .key i:first-child{margin-left:0;}
+  .next{grid-area:next;padding-top:0;} .now{grid-area:now;padding:10px;} .now .crew{grid-template-columns:1fr;} .sum{grid-area:sum;padding-top:14px;} .foot{grid-area:foot;align-self:end;text-align:left;} .my .the-month{grid-area:m;} .my .key{margin:4px 0;} .my .key i:first-child{margin-left:0;}
 }
 @media (max-width:999px){ .cal.one .day:not(.mine){display:none;} }

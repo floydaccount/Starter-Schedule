@@ -8,10 +8,13 @@ export const DAYS=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','
 export const ui={
   role:'', who:'', tab:'', year:0, month:'',
   day:0, jump:false,              // the day a phone opens the list at, until everything is read or the person scrolls
-  show:'',                        // Schedule: '' everyone, or a name
+  show:[], picking:false,         // Schedule: the names ticked in Show, none for everyone, and whether that menu is open
   sort:{by:'total', down:true},   // Hours: 'name', a month or 'total'
   offline:false, save:'', savedAt:0, savedMonth:'', clash:[]
 };
+
+// The same widths as in css/site.css: a phone, and a screen with room for a panel beside the month
+export const isPhone=()=>matchMedia('(max-width:999px)').matches, hasRoom=()=>matchMedia('(min-width:1200px)').matches;
 
 export function now(){ const d=new Date(); return {year:d.getFullYear(), month:MONTHS[d.getMonth()], day:d.getDate()}; }
 export const isNow=(y,m,d)=>{ const t=now(); return t.year===y && t.month===m && (d===undefined || t.day===d); };
@@ -75,7 +78,7 @@ export function noteLines(list){
   return dayNotes(list).map(({text,course})=>`<p class="note ${course?esc(course.toLowerCase()):'both'}">${flag}<span><span class="sr">${esc(course||'Links and Harbor')}: </span>${esc(text)}</span></p>`).join('');
 }
 
-// Who works on one day: Links first, then Harbor, a line for each shift. "o" can hold who (stands out, the others fade),
+// Who works on one day: Links first, then Harbor, a line for each shift. "o" can hold who (names that stand out, the others fade),
 // changed (["4,Links,Early"]), edit (every line is a button) and ready (the buttons work)
 export function crew(list, y, m, d, o){
   const anyone=monthShifts(y,m,o.edit).length>0;
@@ -85,7 +88,7 @@ export function crew(list, y, m, d, o){
       const all=`s ${c.toLowerCase()} ${cls}${changed?' changed':''}`;
       return o.edit?`<button class="${all}" data-act="fix" data-day="${d}" data-course="${c}" data-slot="${s}" aria-label="${esc(short(y,m,d)+', '+c+' '+s+', '+say)}"${o.ready?'':' disabled'}>${inside}</button>`:`<p class="${all}"><span class="sr">${c} ${s}</span>${inside}</p>`;
     };
-    if(here.length) return here.map(e=>line(o.who?(e.name===o.who?'me':'dim'):'',`<b>${esc(e.name)}</b><span>${esc(e.shift||'?')}</span>`,e.name+' '+e.shift)).join('');
+    if(here.length) return here.map(e=>line(o.who && o.who.length?(o.who.includes(e.name)?'me':'dim'):'',`<b>${esc(e.name)}</b><span>${esc(e.shift||'?')}</span>`,e.name+' '+e.shift)).join('');
     // A course with nobody needs someone. An empty early or late one next to a filled one is normal, so nothing is said about it
     return anyone && !isPast(y,m,d) && (changed || (s===SLOTS[0] && !list.some(e=>e.course===c)))?line('open','<b>Open</b>','open'):'';
   }).join('')+'</div>').join('')+'</div>';

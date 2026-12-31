@@ -2,9 +2,9 @@
 import { everythingChanged, fetchNow, isReading, known, shiftHours } from './data.js';
 import { changeList, changes, closeMonth, copy, isOpen, moveToNew, openMonth, saveMonth, setShift } from './edit.js';
 import { esc } from './escape.js';
-import { FIRST_YEAR, clock, isNow, monthList, names, now, short, ui } from './ui.js';
+import { FIRST_YEAR, clock, isNow, isPhone, monthList, names, now, short, ui } from './ui.js';
 import { changesForm, fixForm, othersThatDay } from './view-fix.js';
-import { hoursView, isPhone } from './view-hours.js';
+import { hoursView } from './view-hours.js';
 import { myShifts, whoAreYou } from './view-my.js';
 import { editSchedule, notesList, schedule, shiftList } from './view-schedule.js';
 
@@ -23,11 +23,12 @@ function put(id, html){ if(shown[id]!==html){ shown[id]=html; $(id).innerHTML=ht
 
 function draw(){
   if(!ui.role) return;
-  const had=document.activeElement, id=had && $('screen').contains(had) && had.id, wrap=$('hours-wrap'), left=wrap && wrap.scrollLeft;
+  const had=document.activeElement, id=had && $('screen').contains(had) && had.id, wrap=$('hours-wrap'), left=wrap && wrap.scrollLeft, menu=$('show-list'), down=menu && menu.scrollTop;
   drawMonth(); drawStatus(); drawSave();
   put('tabs',Object.entries(TABS[ui.role]).map(([k,v])=>`<button data-act="tab" data-tab="${k}" data-name="${v}"${k===ui.tab?' class="on" aria-current="page"':''}>${v.replace(' Schedule','<span class="only-wide"> Schedule</span>')}</button>`).join(''));
   $('tabs').className=ui.role; document.body.dataset.screen=ui.tab;
   if(put('screen',SCREENS[ui.tab]()) && id && $(id)) $(id).focus({preventScroll:true});
+  if(menu && $('show-list')) $('show-list').scrollTop=down;
   if($('hours-wrap') && wrap && shown.at===ui.year+ui.month) $('hours-wrap').scrollLeft=left; // sorting doesn't slide a phone back
   shown.at=ui.year+ui.month;
   if(ui.jump) toDay();
@@ -76,7 +77,7 @@ function read(){
   draw();
 }
 function go(tab, replace){
-  ui.tab=tab; ui.jump=tab==='schedule' || tab==='edit'; history[replace?'replaceState':'pushState']({tab:tab},'');
+  ui.tab=tab; ui.picking=false; ui.jump=tab==='schedule' || tab==='edit'; history[replace?'replaceState':'pushState']({tab:tab},'');
   scrollTo(0,0); draw();
 }
 function toMonth(year, month){
@@ -97,7 +98,7 @@ function step(by){
 function toDay(){ // the whole month is in view on a computer, so only a phone moves to today
   const row=$('day-'+ui.day); if(row && ui.day>1 && isPhone()) row.scrollIntoView({block:'start'});
 }
-matchMedia('(max-width:999px)').addEventListener('change',()=>draw());
+['(max-width:999px)','(min-width:1200px)'].forEach(w=>matchMedia(w).addEventListener('change',()=>{ ui.picking=false; draw(); }));
 ['wheel','touchmove','keydown'].forEach(e=>window.addEventListener(e,()=>{ ui.jump=false; },{passive:true}));
 
 // ---- questions. Nobody loses changes without being asked ----
@@ -172,7 +173,6 @@ const ACT={
 };
 const CHANGE={
   month:v=>{ const p=v.split('|'); if(p[1]) toMonth(Number(p[0]),p[1]); else toYear(Number(v)); },
-  show:v=>{ ui.show=v; draw(); },
   'fix-slot':v=>{ const p=v.split('|'); Object.assign(fixing,{course:p[0], slot:p[1]}); open(fixForm(fixing)); fixRows(); $('fix-slot').focus(); },
   'fix-who':()=>{ $('fix-both').checked=false; fixRows(); if(picked('fix-who','fix-someone')) $('fix-new').focus(); },
   'fix-time':()=>{ fixRows(); if(picked('fix-time','fix-another')) $('fix-other').focus(); },
@@ -188,7 +188,12 @@ const SUBMIT={
   'fix-form':fixDone
 };
 document.addEventListener('click',e=>{ const b=e.target.closest('[data-act]'); if(!b || b.disabled) return; if(ui.save==='saved'){ ui.save=''; drawSave(); } ACT[b.dataset.act](b.dataset); });
-document.addEventListener('change',e=>{ if(CHANGE[e.target.id]) CHANGE[e.target.id](e.target.value); });
+// On a phone the names are a menu. It stays open while names are ticked, and closes with a press anywhere else or Esc
+function tickWho(name, on){ ui.show=!name?[]:on?ui.show.concat(name).sort():ui.show.filter(n=>n!==name); draw(); $('tick-everyone').checked=!ui.show.length; }
+document.addEventListener('toggle',e=>{ if(e.target.id==='show' && e.target.isConnected) ui.picking=e.target.open; },true);
+document.addEventListener('pointerdown',e=>{ if(ui.picking && $('show') && !e.target.closest('#show')) $('show').open=ui.picking=false; });
+document.addEventListener('keydown',e=>{ if(e.key==='Escape' && ui.picking && $('show')){ $('show').open=ui.picking=false; $('show-summary').focus(); } });
+document.addEventListener('change',e=>{ if('who' in e.target.dataset) tickWho(e.target.dataset.who,e.target.checked); else if(CHANGE[e.target.id]) CHANGE[e.target.id](e.target.value); });
 document.addEventListener('submit',e=>{ e.preventDefault(); SUBMIT[e.target.id](); });
 window.addEventListener('popstate',e=>{ if(e.state && ui.role){ if(ask.open && !ui.clash.length) ask.close(); go(e.state.tab,true); read(); } });
 document.addEventListener('visibilitychange',()=>{ if(!document.hidden && ui.role) read(); });

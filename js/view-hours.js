@@ -1,9 +1,8 @@
 // Hours by Starter: hours, then the number of shifts, like 92 (12). The more hours, the stronger the green. Every heading sorts.
 import { MONTHS } from './data.js';
 import { esc } from './escape.js';
-import { hoursMap, nothing, ui } from './ui.js';
+import { hoursMap, isPhone, nothing, ui } from './ui.js';
 
-export const isPhone=()=>matchMedia('(max-width:999px)').matches;
 const figures=c=>c&&c.n?`<span class="h">${Math.round(c.h)}</span><span class="n">(${c.n})</span>`:'';
 
 export function hoursView(){
