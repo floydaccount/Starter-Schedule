@@ -403,7 +403,7 @@ function withLock(work) {
 function readTable(ss, name, header) {
   var sheet = ss.getSheetByName(name);
   var range = sheet && sheet.getDataRange();
-  var original = range ? range.getValues() : [];
+  var original = range ? withoutDates(range, header.indexOf('Year')) : [];
   var width = Math.max(header.length, original.length ? original[0].length : 0);
   var rows = original.map(function(r) { return fitWidth(r, width); });
   if (name === 'Assigned Schedule' && rows.length) {
@@ -414,21 +414,31 @@ function readTable(ss, name, header) {
       if (i > 0 && typeof r[5] !== 'string') r[5] = shown[i][5] ? 'S:' + shown[i][5] : '';
     });
   }
-  // A year that Sheets turned into a date becomes the number that was typed.
-  var yearColumn = header.indexOf('Year');
-  rows.forEach(function(r, i) {
-    if (i > 0 && isDate(r[yearColumn]) && typedYear(r[yearColumn]) !== null) r[yearColumn] = typedYear(r[yearColumn]);
-  });
   return {
     ss: ss,
     name: name,
-    yearColumn: yearColumn,
+    yearColumn: header.indexOf('Year'),
     sheet: sheet,
     header: fitWidth(rows[0] || [], width).map(function(cell, i) { return cell || header[i] || ''; }),
     width: width,
     rows: rows.slice(1),
     original: original
   };
+}
+
+// A range's values with no date objects in them. Writing one back moves it by hours when the Sheet and the script
+// are in different time zones. A year that Sheets turned into a date becomes the number that was typed, and any
+// other date (when a request was sent) becomes the text people see.
+function withoutDates(range, yearColumn) {
+  var values = range.getValues();
+  if (!values.some(function(r) { return r.some(isDate); })) return values;
+  var shown = range.getDisplayValues();
+  return values.map(function(r, i) {
+    return r.map(function(value, column) {
+      if (!isDate(value)) return value;
+      return column === yearColumn && typedYear(value) !== null ? typedYear(value) : shown[i][column];
+    });
+  });
 }
 
 function fitWidth(row, width) {
@@ -515,9 +525,7 @@ function writeRows(sheet, rows, oldCount, yearColumn) {
   if (short > 0) sheet.insertRowsAfter(sheet.getMaxRows(), short);
   var narrow = width - sheet.getMaxColumns();
   if (narrow > 0) sheet.insertColumnsAfter(sheet.getMaxColumns(), narrow);
-  if (yearColumn >= 0) {
-    sheet.getRange(1, yearColumn + 1, rows.length, 1).setNumberFormats(rows.map(function(r) { return [isDate(r[yearColumn]) ? 'M/d/yyyy' : '0']; }));
-  }
+  if (yearColumn >= 0) sheet.getRange(1, yearColumn + 1, rows.length, 1).setNumberFormat('0');
   sheet.getRange(1, 1, rows.length, width).setValues(rows.map(function(row) { return row.map(asTypedText); }));
   if (oldCount > rows.length) sheet.getRange(rows.length + 1, 1, oldCount - rows.length, width).clearContent();
 }
@@ -537,5 +545,10 @@ function asTypedText(value) {
 function checkSaved(change) {
   var wanted = [change.table.header].concat(change.rows);
   var saved = change.table.sheet.getRange(1, 1, wanted.length, change.table.width).getValues();
-  if (JSON.stringify(saved) !== JSON.stringify(wanted)) throw new Error('The ' + change.table.name + ' tab did not save as expected');
+  wanted.forEach(function(row, i) {
+    row.forEach(function(value, column) {
+      if (JSON.stringify(saved[i][column]) === JSON.stringify(value)) return;
+      throw new Error('The ' + change.table.name + ' tab did not save as expected: row ' + (i + 1) + ', column ' + (column + 1) + ' is ' + JSON.stringify(saved[i][column]) + ', not ' + JSON.stringify(value));
+    });
+  });
 }

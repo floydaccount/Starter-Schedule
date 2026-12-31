@@ -435,7 +435,7 @@ function renameEverywhere(data, backups, plan) {
     var renamed = renameRow(r, 0, requestColumn, to), key = requestKey(renamed);
     if (to.has(String(r[0]))) {
       requestDays++;
-      if (asked[key]) return removed.push(r.slice(0, REQUESTS_HEADER.length).map(packDate));
+      if (asked[key]) return removed.push(r.slice(0, REQUESTS_HEADER.length));
       asked[key] = true;
     }
     requests.push(renamed);
@@ -464,15 +464,6 @@ function requestKey(r) {
   return JSON.stringify([String(r[0]), String(r[1]), String(r[2]), typedYear(r[4])]);
 }
 
-// A date in a cell, kept through JSON
-function packDate(value) {
-  return value && typeof value.getTime === 'function' ? {date: value.getTime()} : value;
-}
-
-function unpackDate(value) {
-  return value && value.date !== undefined ? new Date(value.date) : value;
-}
-
 function countOf(number, word) {
   return number + ' ' + word + (number === 1 ? '' : 's');
 }
@@ -496,8 +487,7 @@ function putNamesBack(data, backups, change) {
 
   var schedule = data.schedule.rows.map(function(r) { return putBackRow(r, 4, column, true); });
   var requests = data.requests.rows.map(function(r) { return putBackRow(r, 0, requestColumn, true); });
-  change.removed.forEach(function(packed) {
-    var row = packed.map(unpackDate);
+  change.removed.forEach(function(row) {
     if (requests.some(function(r) { return requestKey(r) === requestKey(row); })) return;
     requests.push(fitWidth(row, data.requests.width));
     restored++;

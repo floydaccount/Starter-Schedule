@@ -140,7 +140,6 @@ test('saving and undoing a change, with requests both people made', () => {
     requests: [['Ann', 'July', 4, 2027], ['Ann A', 'July', 4, 2027], ['Ann', 'July', 5, 2027], ['Ann', 'July', 4, 2026]],
     starters: [['Ann A', 'Anna'], ['Ann'], ['Ben B', '', 'Ann']]
   });
-  data.requests.rows[0][3] = new Date(2027, 5, 1, 9, 30);
   const before = trimmed(data);
   const month = JSON.stringify(data.schedule.rows.slice(0, 3));
   const saved = apply(data, [['then', 'March', 2027, 3, 0, month, '[]']], [['Ann', 'Ann A']]);

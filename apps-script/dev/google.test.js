@@ -110,7 +110,7 @@ googleTest('publish, new starters and nicknames, then undo', async () => {
   assert.deepEqual(after.Requests, before.Requests);
   assert.deepEqual(after[SCHEDULE].filter(r => r[1] === 'March' && r[6] === 2027).slice(0, 3), [shiftRow(1, 'March', 'Links', 'Early', 'Zed Z', '7-3', 2027), shiftRow(1, 'March', 'Links', 'Late', 'Ben B', '9-6', 2027), shiftRow(1, 'March', 'Harbor', 'Early', 'Ben B', '7-3', 2027)]);
   assert.deepEqual(after[NOTES].filter(r => r[0] === 'March' && r[4] === 2027).map(r => r[3]), ['=1+1', '=1+1', '11:00', '11:00', '@home - 7-3', '@home - 7-3', '+5 carts']);
-  assert.deepEqual(after.Starters, [['Name', 'Also written as'], ['Ann A', ''], ['Ben B', 'Benny, Bennie'], ['Cal C', ''], ['Zed Z', '']]);
+  assert.deepEqual(after.Starters, [['Name', 'Also written as', 'Not the same as'], ['Ann A', '', ''], ['Ben B', 'Benny, Bennie', ''], ['Cal C', '', ''], ['Zed Z', '', '']]);
   assert.equal(after.Backups.length, 2);
   // The browser may send the same request again. Undo, below, must still bring back the original month.
   assert.deepEqual(await publish(days, {answers}), {status: 'success', month: 'March', year: 2027, saved: 63, notesSaved: 7, replaced: 63, unchanged: true});
@@ -223,6 +223,173 @@ googleTest('the existing actions behave as they do in the live script', async ()
   const report = await hook('compareWithLive', {tabs: without('Starters'), requests});
   assert.equal(report.length, requests.length);
   assert.deepEqual(report.filter(r => !r.same), []);
+}, fixtures);
+
+// ---------- Clean Up Names ----------
+
+const ann = [shiftRow(1, 'March', 'Links', 'Early', 'Ann', '7-3', 2027), shiftRow(2, 'March', 'Harbor', 'Late', 'Ann A', '9-6', 2027)];
+const NAME_TABS = {
+  [SCHEDULE]: [HEADERS[SCHEDULE], ...ann,
+    shiftRow(5, 'April', 'Links', 'Early', 'Ann', '7-3', 2027), shiftRow(6, 'April', 'Harbor', 'Late', 'Ben B', '', 2027), shiftRow(7, 'March', 'Links', 'Early', 'Ann', '8:30-5', '')],
+  [NOTES]: TABS[NOTES],
+  Requests: [HEADERS.Requests, ['Ann', 'July', 4, 'first', 2027], ['Ann A', 'July', 4, 'second', 2027], ['Ann', 'July', 5, 'third', 2027], ['Ben B', 'July', 6, 'fourth', '']],
+  Starters: [['Name', 'Also written as'], ['Ann A', 'Anna'], ['Ben B', 'Benny']],
+  Backups: [['Saved at', 'Month', 'Year', 'Shifts', 'Notes', 'Schedule rows', 'Note rows'], ['earlier', 'March', 2027, 1, 0, JSON.stringify([ann[0]]), '[]']]
+};
+const COLUMNS = {[SCHEDULE]: 7, [NOTES]: 5, Requests: 5, Starters: 3};
+const names = (action, extra) => post({action, password: PASSWORD, ...extra});
+const merge = {merges: [{from: 'Ann', to: 'Ann A'}], different: [['Ben B', 'Ann A']]};
+const version = async () => (await names('reviewNames')).version;
+const whoWorks = tabs => tabs[SCHEDULE].slice(1).map(r => `${r[1]} ${r[0]} ${r[4]}`);
+const sameData = (a, b) => {
+  for (const [tab, width] of Object.entries(COLUMNS)) {
+    const rows = tabs => tabs[tab].slice(1).map(r => JSON.stringify(Array.from({length: width}, (_, i) => r[i] ?? ''))).sort();
+    assert.deepEqual(rows(a), rows(b), tab);
+  }
+};
+
+googleTest('names: review, preview, save, the same save again, and undo', async () => {
+  await hook('reset', {tabs: NAME_TABS});
+  const before = await contents();
+  const review = await names('reviewNames');
+  assert.deepEqual(Object.keys(review), ['status', 'version', 'names', 'likely', 'checks', 'lastChange']);
+  assert.deepEqual(review.names, [
+    {name: 'Ann', shifts: 3, requestDays: 2, months: [{month: 'March', year: 2026, shifts: 1}, {month: 'March', year: 2027, shifts: 1}, {month: 'April', year: 2027, shifts: 1}], alsoWrittenAs: [], listed: false},
+    {name: 'Ann A', shifts: 1, requestDays: 1, months: [{month: 'March', year: 2027, shifts: 1}], alsoWrittenAs: ['Anna'], listed: true},
+    {name: 'Ben B', shifts: 1, requestDays: 1, months: [{month: 'April', year: 2027, shifts: 1}], alsoWrittenAs: ['Benny'], listed: true}]);
+  assert.deepEqual(review.likely, [{names: ['Ann', 'Ann A'], keep: 'Ann A', why: ['Ann is just the first name of Ann A.', 'They never worked on the same day.']}]);
+  assert.deepEqual(review.checks, [{month: 'April', year: 2027, day: 6, message: 'Apr 6, 2027, Harbor: Ben B has no shift time.'}]);
+  assert.equal(review.lastChange, null);
+
+  const request = {...merge, version: review.version};
+  assert.deepEqual(await names('previewNames', request), {status: 'success', changes: [{from: 'Ann', to: 'Ann A', shifts: 3, requestDays: 2, months: ['March 2026', 'March 2027', 'April 2027']}], warnings: [], problems: [], canSave: true});
+  assert.equal((await names('undoNames')).code, 'NO_BACKUP');
+  const refused = [await names('saveNames', {...request, version: 'old'}), await names('saveNames', {...request, merges: [{from: 'Ann', to: ''}]}), await names('previewNames', {...request, version: 'old'})];
+  assert.deepEqual(refused.map(r => r.code), ['CHANGED', 'INVALID', 'CHANGED']);
+  assert.equal(refused[0].message, 'The schedule changed while this page was open. Please look again.');
+  assert.deepEqual(await contents(), before);
+
+  const counts = {status: 'success', shifts: 3, requestDays: 2, different: 1};
+  assert.deepEqual(await names('saveNames', request), counts);
+  const after = await contents();
+  assert.deepEqual(after[SCHEDULE].slice(1).map(r => r.slice(0, 7)), NAME_TABS[SCHEDULE].slice(1).map(r => Object.assign([...r], {4: r[4] === 'Ann' ? 'Ann A' : r[4]})));
+  assert.deepEqual(after.Requests.slice(1).map(r => r.slice(0, 5)), [['Ann A', 'July', 4, 'second', 2027], ['Ann A', 'July', 5, 'third', 2027], ['Ben B', 'July', 6, 'fourth', '']]);
+  assert.deepEqual(after.Starters.slice(1), [['Ann A', 'Anna, Ann', ''], ['Ben B', 'Benny', 'Ann A']]);
+  assert.deepEqual([after[NOTES], JSON.parse(after.Backups[1][5])[0][4]], [before[NOTES], 'Ann A']);
+
+  assert.deepEqual(await names('saveNames', request), {...counts, unchanged: true}, 'the browser sent it twice');
+  assert.deepEqual(await contents(), after);
+  const second = await names('reviewNames');
+  assert.deepEqual([second.likely, second.lastChange.summary], [[], ['Ann became Ann A (3 shifts, 2 days off).', 'Ben B and Ann A are different people.']]);
+  assert.match(second.lastChange.savedAt, /^\d{4}-\d\d-\d\d \d\d:\d\d$/);
+  assert.equal((await names('saveNames', {...request, merges: [{from: 'Ben B', to: 'New N'}]})).code, 'CHANGED');
+
+  assert.deepEqual(await names('undoNames'), {status: 'success', restored: 5, skipped: 0});
+  const undone = await contents();
+  sameData(undone, before);
+  assert.equal(JSON.parse(undone.Backups[1][5])[0][4], 'Ann');
+  assert.equal((await names('undoNames')).code, 'NO_BACKUP');
+});
+
+googleTest('names: a save or an undo that breaks partway', async () => {
+  await hook('reset', {tabs: NAME_TABS});
+  const save = {action: 'saveNames', password: PASSWORD, ...merge, version: await version()};
+  const undoIt = {action: 'undoNames', password: PASSWORD};
+  const allUndone = report => report.forEach(run => assert.deepEqual([run.code, run.unchanged], ['SERVER', true], JSON.stringify(run)));
+  allUndone(await hook('breakEachWrite', {request: save, writes: [1, 2, 3, 4, 5]}));
+  // Write 1 only keeps what Undo needs, so failing there leaves the names as they were.
+  const [first, ...broken] = await hook('breakForGood', {request: save, undo: undoIt, tabs: NAME_TABS, writes: [1, 2, 3, 4, 5], columns: COLUMNS});
+  assert.deepEqual([first.code, first.monthUnchanged], ['SERVER', true]);
+  assert.equal(broken.length, 4);
+  for (const result of broken) {
+    assert.deepEqual([result.code, result.undo, result.undone], ['PARTIAL', 'success', true], JSON.stringify(result));
+    assert.match(result.message, /Press Undo/);
+  }
+  await hook('reset', {tabs: NAME_TABS});
+  assert.equal((await names('saveNames', save)).status, 'success');
+  allUndone(await hook('breakEachWrite', {request: undoIt, writes: [1, 2, 3, 4, 5]}));
+  assert.equal((await names('undoNames')).restored, 5);
+});
+
+googleTest('names: uploads and Scheduler saves after a change', async () => {
+  await hook('reset', {tabs: NAME_TABS});
+  // Undoing an upload does not bring the old spelling back
+  assert.equal((await names('saveNames', {...merge, version: await version()})).status, 'success');
+  assert.equal((await post(undo)).restored, 1);
+  assert.deepEqual(whoWorks(await contents()), ['April 5 Ann A', 'April 6 Ben B', 'March 7 Ann A', 'March 1 Ann A']);
+  // and what came back from the backup is still known to be an old Ann.
+  assert.deepEqual(await names('undoNames'), {status: 'success', restored: 5, skipped: 0});
+  assert.deepEqual(whoWorks(await contents()), ['April 5 Ann', 'April 6 Ben B', 'March 7 Ann', 'March 1 Ann']);
+
+  // A later upload replaces March 2027, and the Scheduler saves April with the very same shift
+  await hook('reset', {tabs: NAME_TABS});
+  assert.equal((await names('saveNames', {...merge, version: await version()})).status, 'success');
+  assert.equal((await publish({1: {links: 'Ann 7-3'}})).saved, 62, 'the upload now reads Ann as Ann A');
+  await getJson({action: 'clearMonth', month: 'April', year: 2027});
+  await getJson({action: 'appendEntries', month: 'April', year: 2027, entries: JSON.stringify([{date: 'Apr 5', course: 'Links', slot: 'Early', name: 'Ann A', shift: '7-3'}])});
+  assert.deepEqual(await names('undoNames'), {status: 'success', restored: 3, skipped: 2});
+  const rows = (await contents())[SCHEDULE].slice(1);
+  assert.deepEqual(rows.filter(r => r[4] === 'Ann').map(r => r.slice(0, 7)), [shiftRow(7, 'March', 'Links', 'Early', 'Ann', '8:30-5', 2026)]);
+  assert.equal(rows.filter(r => r[4] === 'Ann A' && r[6] === 2027).length, 32, 'the newer rows keep the name');
+});
+
+googleTest('names: the same rules for the password and the lock', async () => {
+  await hook('reset', {tabs: NAME_TABS});
+  const actions = ['reviewNames', 'previewNames', 'saveNames', 'undoNames'];
+  for (const action of actions) assert.equal((await post({action, password: 'wrong', ...merge})).code, 'BAD_PASSWORD');
+  assert.equal(JSON.parse((await getJson({action: 'reviewNames', password: PASSWORD})).text).message, 'Unknown action');
+  const held = hook('holdLock', {ms: 9000});
+  while (!(await hook('isHeld'))) await new Promise(done => setTimeout(done, 200));
+  assert.deepEqual((await Promise.all([names('saveNames', merge), names('undoNames')])).map(r => r.code), ['BUSY', 'BUSY']);
+  await held;
+});
+
+googleTest('years in a column formatted as dates', async () => {
+  await hook('reset', {tabs: NAME_TABS});
+  const [, changed] = await hook('formatAsDates', {tab: 'Requests', column: 5});
+  assert.match(String(changed[4]), /^1905-/, 'this is what Sheets does to a year');
+  await hook('formatAsDates', {tab: SCHEDULE, column: 7});
+  const days = async () => JSON.parse((await getJson({action: 'getRequests', month: 'July', year: 2027})).text).requests;
+  assert.deepEqual(await days(), {Ann: [4, 5], 'Ann A': [4], 'Ben B': [6]});
+  await getJson({action: 'submitRequest', name: 'Ann', month: 'July', days: '4,8', year: 2027});
+  assert.deepEqual((await contents()).Requests.filter(r => r[0] === 'Ann').map(r => [r[2], r[4]]), [[4, 2027], [8, 2027]]);
+  assert.deepEqual(await days(), {'Ann A': [4], 'Ben B': [6], Ann: [4, 8]});
+  const year = JSON.parse((await getJson({action: 'getYear', year: 2027})).text).entries;
+  assert.deepEqual([year.length, year[0]], [4, {date: 'Mar 1', month: 'March', year: 2027, course: 'Links', slot: 'Early', name: 'Ann', shift: '7-3'}]);
+
+  // Scheduler saves keep the years of the other months, however often they run
+  for (let i = 0; i < 2; i++) await getJson({action: 'clearMonth', month: 'May', year: 2027});
+  assert.equal(JSON.parse((await getJson({action: 'getYear', year: 2027})).text).entries.length, 4);
+
+  const sentAt = async () => (await contents()).Requests.filter(r => r[0].startsWith('Ann')).map(r => r[3]);
+  assert.match((await sentAt()).pop(), /T/, 'Sheets keeps the time of a request as a date');
+  const review = await names('reviewNames');
+  assert.deepEqual(review.checks.map(c => c.day), [6], 'every year can be read');
+  assert.deepEqual(await names('saveNames', {...merge, version: review.version}), {status: 'success', shifts: 3, requestDays: 2, different: 1});
+  const saved = await contents();
+  assert.deepEqual(saved.Requests.slice(1).map(r => [r[0], r[2], r[4]]), [['Ann A', 4, 2027], ['Ben B', 6, ''], ['Ann A', 8, 2027]]);
+  assert.deepEqual(saved[SCHEDULE].slice(1).map(r => r[6]), [2027, 2027, 2027, 2027, 2026]);
+  assert.match((await sentAt()).pop(), /^\d+\/\d+\/\d{4}, \d+:\d\d:\d\d\s[AP]M$/, 'the time people see is kept');
+  assert.equal((await names('undoNames')).restored, 5);
+  assert.deepEqual(await days(), {'Ann A': [4], 'Ben B': [6], Ann: [8, 4]});
+});
+
+googleTest('names: a real merge changes 39 of the 1,363 real shifts', async () => {
+  await hook('reset', {tabs: realTabs()});
+  const review = await names('reviewNames');
+  assert.equal(review.names.reduce((sum, n) => sum + n.shifts, 0), 1363);
+  assert.equal(review.likely.length, 7);
+  const pick = review.likely.map(l => ({from: l.names[0], to: l.keep})).find(m => review.names.find(n => n.name === m.from).shifts === 39);
+  const before = await contents();
+  const year = JSON.parse((await getJson({action: 'getYear', year: 2026})).text).entries;
+  assert.equal(year.length, 1263);
+  assert.deepEqual(await names('saveNames', {merges: [pick], different: [], version: review.version}), {status: 'success', shifts: 39, requestDays: 0, different: 0});
+  const after = await contents();
+  const changed = after[SCHEDULE].slice(1).filter((r, i) => JSON.stringify(r.slice(0, 7)) !== JSON.stringify(before[SCHEDULE][i + 1]));
+  assert.deepEqual([changed.length, changed.every(r => r[4] === pick.to), after[SCHEDULE].length], [39, true, 1364]);
+  assert.deepEqual([after[NOTES], after.Requests], [before[NOTES], before.Requests]);
+  assert.deepEqual(await names('undoNames'), {status: 'success', restored: 39, skipped: 0});
+  assert.deepEqual((await contents())[SCHEDULE].map(r => r.slice(0, 7)), before[SCHEDULE]);
 }, fixtures);
 
 googleTest('the real December and January workbooks, start to finish', async () => {

@@ -159,7 +159,7 @@ function handleAction(e) {
         var sameMonth = String(r[1]) === month;
         var sameYear = (year === null) || rowYear(r[6]) === year;
         if (!(sameMonth && sameYear)) {
-          keepRows.push([r[0], r[1], r[2], r[3], r[4], r[5], r[6] === '' ? DEFAULT_YEAR : r[6]].concat(r.slice(7)));
+          keepRows.push([r[0], r[1], r[2], r[3], r[4], r[5], r[6] === '' ? DEFAULT_YEAR : isDate(r[6]) ? rowYear(r[6]) : r[6]].concat(r.slice(7)));
         }
       }
       sheet.clearContents();
