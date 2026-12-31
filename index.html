@@ -124,6 +124,62 @@ tr{border-bottom:1px solid #f0ece0;}
 #day-detail-panel{background:#fff;border-radius:10px;padding:20px;margin-bottom:16px;box-shadow:0 2px 8px rgba(0,0,0,0.12);border-left:4px solid #1a3a1a;display:none;}
 #day-detail-panel h3{font-size:16px;color:#1a3a1a;margin-bottom:4px;}
 #day-detail-panel .close-btn{float:right;background:none;border:none;font-size:18px;cursor:pointer;color:#888;}
+
+/* Upload Schedule screen */
+#upload-overlay{display:none;position:fixed;top:0;left:0;width:100%;height:100%;background:#f4f1ea;z-index:1000;overflow-y:auto;font-size:16px;line-height:1.45;}
+.up-page{max-width:960px;margin:0 auto;padding:24px 24px 16px;}
+.up-top{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:16px;}
+.up-top h1{font-size:24px;color:#1a3a1a;}
+.up-card{background:#fff;border-radius:10px;padding:18px 20px;margin-bottom:16px;box-shadow:0 1px 4px rgba(0,0,0,0.08);}
+.up-card h2{font-size:20px;color:#1a3a1a;margin-bottom:8px;}
+.up-card h3{font-size:17px;color:#1a3a1a;margin-bottom:6px;}
+.up-card ul{margin:8px 0 0 22px;}
+.up-card li{margin-bottom:6px;overflow-wrap:anywhere;}
+.up-card summary{cursor:pointer;color:#1a4a8a;font-weight:bold;padding:6px 0;}
+.up-card.up-problems{background:#fff0f0;border:2px solid #8b1a1a;}
+.up-card.up-problems h3{color:#8b1a1a;}
+.up-card.up-checks{background:#fff8e1;border:2px solid #c8a000;}
+.up-card.up-question{background:#e8f0fb;border:2px solid #1a4a8a;}
+.up-card.up-done{background:#e8f5ed;border:2px solid #1a6b3a;}
+.up-label{display:block;font-weight:bold;margin-bottom:6px;}
+.up-input{font-size:16px;font-family:Georgia,serif;padding:11px 12px;border-radius:8px;border:1.5px solid #c8b87a;background:#fff;width:100%;max-width:340px;}
+.up-row{display:flex;flex-wrap:wrap;gap:12px;align-items:center;}
+.up-row + .up-row{margin-top:16px;}
+.up-file-name{overflow-wrap:anywhere;}
+.up-hint{color:#666;font-size:14px;}
+.up-btn{font-size:16px;font-family:Georgia,serif;font-weight:bold;padding:12px 22px;border:none;border-radius:8px;cursor:pointer;background:#1a3a1a;color:#e8d8a0;}
+.up-btn-blue{background:#1a4a8a;color:#fff;}
+.up-btn-gold{background:#c8b87a;color:#1a1a1a;}
+.up-btn-plain{background:#fff;color:#8b1a1a;border:2px solid #8b1a1a;}
+.up-btn-publish{background:#1a6b3a;color:#fff;font-size:19px;padding:15px 32px;}
+.up-btn:disabled{background:#d5d0c4;color:#6b675e;border-color:#d5d0c4;cursor:default;}
+#up-bar{display:none;position:sticky;bottom:0;background:#fff;border-top:2px solid #1a3a1a;box-shadow:0 -2px 10px rgba(0,0,0,0.12);}
+.up-bar-inner{max-width:960px;margin:0 auto;padding:12px 24px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;}
+.up-bar-text{flex:1 1 320px;}
+#up-message.up-info{color:#1a4a8a;font-weight:bold;}
+#up-message.up-error{color:#8b1a1a;font-weight:bold;}
+.up-table{table-layout:fixed;font-size:15px;}
+.up-table th{background:#1a3a1a;color:#e8d8a0;padding:9px 10px;font-size:14px;white-space:normal;}
+.up-table th:first-child{border-left:5px solid #1a3a1a;}
+.up-table td{padding:8px 10px;font-size:15px;white-space:normal;vertical-align:top;overflow-wrap:anywhere;border-left:1px solid #f0ece0;}
+.up-table td:first-child{font-weight:bold;border-left:5px solid transparent;}
+.up-table tr.up-check-row{background:#fff3cd;}
+.up-table tr.up-check-row td:first-child{border-left-color:#c8a000;}
+.up-table tr.up-problem-row{background:#fbdcdc;}
+.up-table tr.up-problem-row td:first-child{border-left-color:#8b1a1a;}
+.up-date{white-space:nowrap;}
+.up-typed{display:block;color:#666;font-size:13px;}
+.up-unknown{background:#1a4a8a;color:#fff;border-radius:4px;padding:0 5px;}
+.up-table .badge{font-size:12px;padding:0 8px;margin-right:4px;}
+@media (max-width:600px){
+  .up-page{padding:14px 10px 10px;}
+  .up-card{padding:14px;}
+  .up-btn,.up-input{width:100%;max-width:none;}
+  .up-bar-inner{padding:10px;}
+  .up-bar-text{flex-basis:100%;font-size:15px;}
+  .up-table th,.up-table td{padding:7px 5px;font-size:13px;}
+  .up-typed{font-size:12px;}
+}
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 </head>
@@ -229,6 +285,7 @@ tr{border-bottom:1px solid #f0ece0;}
         <button onclick="loadScheduler()" style="padding:9px 18px;background:#1a4a8a;color:#fff;border:none;border-radius:8px;cursor:pointer;font-family:Georgia,serif;font-size:14px;">Load Month</button>
         <button onclick="saveSchedule()" style="padding:9px 18px;background:#1a3a1a;color:#e8d8a0;border:none;border-radius:8px;cursor:pointer;font-family:Georgia,serif;font-size:14px;">Save Schedule</button>
         <button onclick="showRequestsView()" style="padding:9px 18px;background:#8b4a00;color:#fff;border:none;border-radius:8px;cursor:pointer;font-family:Georgia,serif;font-size:14px;">View All Requests</button>
+        <button onclick="showUploadView()" style="padding:9px 18px;background:#1a6b3a;color:#fff;border:none;border-radius:8px;cursor:pointer;font-family:Georgia,serif;font-size:14px;font-weight:bold;">📤 Upload Schedule</button>
       </div>
     </div>
     <div id="save-status" style="font-size:13px;color:#1a6b3a;margin-bottom:12px;"></div>
@@ -281,8 +338,54 @@ tr{border-bottom:1px solid #f0ece0;}
   </div>
 </div>
 
+<!-- UPLOAD SCHEDULE OVERLAY -->
+<div id="upload-overlay">
+  <div class="up-page">
+    <div class="up-top">
+      <h1>Upload Schedule</h1>
+      <button id="up-back" class="up-btn up-btn-gold" onclick="hideUploadView()">← Back to Scheduler</button>
+    </div>
+    <form id="up-form" class="up-card" onsubmit="upSubmit(); return false;">
+      <div class="up-row">
+        <div style="flex:1 1 100%;">
+          <label class="up-label" for="up-password">Upload password</label>
+          <input type="password" id="up-password" class="up-input" autocomplete="off">
+        </div>
+      </div>
+      <div id="up-file-row">
+        <div class="up-row" style="margin-top:16px;">
+          <button type="button" id="up-choose" class="up-btn up-btn-blue" onclick="document.getElementById('up-file').click()">📤 Choose Excel File</button>
+          <input type="file" id="up-file" accept=".xlsx,.xlsm,.xls" style="display:none;" onchange="upFileChosen(this)">
+          <span id="up-file-name" class="up-file-name"></span>
+        </div>
+        <div class="up-row">
+          <button type="submit" id="up-show" class="up-btn">Show Preview</button>
+          <span class="up-hint">You will see a preview first. Nothing on the website changes until you press Publish.</span>
+        </div>
+      </div>
+    </form>
+    <div id="up-results"></div>
+  </div>
+  <div id="up-bar">
+    <div class="up-bar-inner">
+      <div class="up-bar-text">
+        <div id="up-message" role="status" aria-live="polite"></div>
+        <div id="up-sentence"></div>
+      </div>
+      <button id="up-publish" class="up-btn up-btn-publish"></button>
+    </div>
+  </div>
+</div>
+
 <script>
 var SPW='wilddunes',APW='schedule',AURL='https://schedule-proxy.fsmattern.workers.dev',DIRECT_URL='https://script.google.com/macros/s/AKfycbzCMtamMpfZWEF8CFTfhNpvLcbpz_m4lJTh4dmdQIlAjNyA3mHZT3XJv0g6PMu8du5u/exec',role='',allNames=[],requestsCache={},schedAssignments={},schedRequests={};
+// Testing only: a page served from localhost can use a backend on localhost, e.g. ?backend=http://localhost:8787/
+// The live site ignores this. Otherwise a crafted link could send the upload password somewhere else.
+(function(){
+  var local=['localhost','127.0.0.1'], wanted=new URLSearchParams(location.search).get('backend');
+  if(!wanted || local.indexOf(location.hostname)<0) return;
+  try { if(local.indexOf(new URL(wanted).hostname)>=0) DIRECT_URL=wanted; } catch(e){}
+})();
 var MONTHS=['January','February','March','April','May','June'];
 var MDAYS={January:31,February:28,March:31,April:30,May:31,June:30,July:31,August:31,September:30,October:31,November:30,December:31};
 var DNAMES=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
@@ -1300,6 +1403,30 @@ function initApp(){
     }
     renderSearch();
   }, 100);
+  loadRoster();
+}
+
+// Adds starters the Google Sheet knows about to the built-in names. If this fails, the built-in names still work.
+function loadRoster(){
+  apiRead({action:'getRoster'}).then(function(data){
+    if(!data || data.status!=='success' || !Array.isArray(data.starters)) return;
+    data.starters.forEach(function(n){
+      // Other parts of this page put names straight into HTML, so skip anything that could be markup
+      if(typeof n!=='string' || !n.trim() || /[<>"|]/.test(n) || allNames.indexOf(n)>=0) return;
+      allNames.push(n);
+      ['search-input','person-select','req-name','hours-starter'].forEach(function(id){
+        var sel=document.getElementById(id), before=null;
+        for(var i=0;i<sel.options.length && !before;i++){
+          var v=sel.options[i].value;
+          if(v && v!=='All' && v>n) before=sel.options[i];
+        }
+        var opt=document.createElement('option');
+        opt.value=n; opt.textContent=n;
+        sel.insertBefore(opt,before);
+      });
+    });
+    allNames.sort();
+  }).catch(function(){});
 }
 
 // shiftHours defined above
@@ -2850,6 +2977,480 @@ function uploadExcel(input){
   reader.readAsText(file);
 }
 
+
+// ---------- Upload Schedule ----------
+// The workbook is sent as it is. The Apps Script reads it, applies the rules and sends back a preview to show here.
+// Everything the script sends is put on the page as text, never as HTML.
+var UP={file:null, preview:null, answers:{}, sentAnswers:'', done:null, unsure:null, askPassword:false, busy:false, saving:false, reload:false, message:'', kind:''};
+var UP_TIMEOUT=150000, UP_MAX_BYTES=2*1024*1024;
+// After a dropped connection the script may still be saving, so look again for about a minute before saying it did not
+var UP_CHECK_WAITS=[2000,6000,12000,18000,22000], UP_CHECK_NOW=[0,3000];
+// With these codes the script stopped before saving anything
+var UP_NOT_SAVED=['BAD_PASSWORD','TOO_MANY_TRIES','NOT_CONFIGURED','BAD_FILE','INVALID','BUSY','NO_BACKUP'];
+
+function upEl(tag,cls,text){
+  var el=document.createElement(tag);
+  if(cls) el.className=cls;
+  if(text!==undefined) el.textContent=text;
+  return el;
+}
+function upById(id){ return document.getElementById(id); }
+function upTitle(p){ return p.month+' '+p.year; }
+function upCount(n,word){ return n+' '+word+(n===1?'':'s'); }
+
+function showUploadView(){
+  upById('upload-overlay').style.display='block';
+  upRender();
+  if(!upById('up-password').value && !UP.done) upById('up-password').focus();
+}
+
+function hideUploadView(){
+  upById('upload-overlay').style.display='none';
+  if(UP.reload){ UP.reload=false; loadScheduler(); }
+}
+
+// ---- Talking to the script ----
+
+// The password goes only in the body of the request, never in the address
+function upPost(body){
+  var stop=new AbortController(), timer=setTimeout(function(){ stop.abort(); }, UP_TIMEOUT);
+  body.password=upById('up-password').value;
+  return fetch(DIRECT_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(body),signal:stop.signal})
+    .then(function(r){ return r.json(); })
+    .then(function(data){
+      clearTimeout(timer);
+      if(!data || !data.status) throw new Error('unexpected reply');
+      return data;
+    },function(err){ clearTimeout(timer); throw err; });
+}
+
+function upFileRequest(action,tab){
+  var body={action:action, fileName:UP.file.name, fileBase64:UP.file.base64};
+  if(tab) body.tab=tab;
+  if(Object.keys(UP.answers).length) body.answers={names:UP.answers};
+  return body;
+}
+
+function upStart(text,saving){
+  UP.busy=true; UP.saving=!!saving; UP.kind='info'; UP.message=text;
+  upRender();
+}
+function upStop(kind,text){
+  UP.busy=false; UP.saving=false; UP.kind=kind; UP.message=text;
+  upRender();
+}
+
+// The script said no. "outcome" says in words what that means for the website.
+function upRefused(data,outcome){
+  var text=(data.code && data.message) ? data.message : 'Something went wrong on the website. Please try again, and ask for help if it keeps happening.';
+  if(!/nothing (was|has been|on the website)/i.test(text)) text+=' '+outcome;
+  var badPassword=data.code==='BAD_PASSWORD', pw=upById('up-password');
+  if(badPassword){ pw.value=''; UP.askPassword=true; }
+  upStop('error',text);
+  if(badPassword) pw.focus();
+}
+
+// ---- Choosing the file and seeing the preview ----
+
+function upFileChosen(input){
+  var file=input.files[0];
+  if(!file) return;
+  UP.file=null; UP.preview=null; UP.unsure=null;
+  if(file.size>UP_MAX_BYTES){
+    input.value='';
+    upStop('error','That file is too big to be the schedule workbook ('+(file.size/1048576).toFixed(1)+' MB). Is it the right one?');
+    return;
+  }
+  var reader=new FileReader();
+  reader.onload=function(){
+    input.value=''; // so choosing the same file again after fixing it still counts as a change
+    UP.file={name:file.name, base64:String(reader.result).split(',')[1]||''};
+    upPreview();
+  };
+  reader.onerror=function(){
+    input.value='';
+    upStop('error','That file could not be opened. If it is open in Excel, save and close it, then choose it again.');
+  };
+  reader.readAsDataURL(file);
+}
+
+function upSubmit(){
+  if(UP.busy) return;
+  if(UP.done) upUndo(); else upPreview(UP.preview && UP.preview.tab);
+}
+
+function upNoPassword(button){
+  if(upById('up-password').value) return false;
+  UP.askPassword=true;
+  upStop('error','Type the upload password, then press '+button+'.');
+  upById('up-password').focus();
+  return true;
+}
+
+// "notice" is a message to keep on screen once the preview is refreshed
+function upPreview(tab,notice){
+  if(!UP.file){ upStop('error','Choose your schedule workbook first.'); return; }
+  if(upNoPassword('Show Preview')) return;
+  var sent=JSON.stringify(UP.answers), first=!UP.preview;
+  upStart(first?'Reading your workbook… This can take up to a minute.':'Updating the preview…');
+  upPost(upFileRequest('previewUpload',tab)).then(function(data){
+    if(data.status!=='success'){ upRefused(data,'Nothing on the website has changed.'); return; }
+    var newMonth=first || UP.preview.tab!==data.tab;
+    UP.preview=data; UP.sentAnswers=sent; UP.askPassword=false; UP.unsure=null;
+    upStop(notice?'error':'',notice||'');
+    if(newMonth) upById('up-results').scrollIntoView({block:'start'});
+  },function(){
+    upStop('error','The website could not be reached. Nothing on it has changed. Check your internet connection, then try again.');
+  });
+}
+
+// The script treats names as the same when only capitals, spaces or periods differ
+function upPlain(name){ return String(name).replace(/[.\s]/g,'').toLowerCase(); }
+
+// The names to ask about: the unknown ones, plus the ones already answered so an answer can still be changed
+function upQuestions(p){
+  var list=(p.unknownNames||[]).map(function(u){ return {name:u.name, days:u.days||[]}; });
+  Object.keys(UP.answers).forEach(function(name){
+    if(list.some(function(q){ return q.name===name; })) return;
+    var days=(p.days||[]).filter(function(d){
+      return (d.Links||[]).concat(d.Harbor||[]).some(function(e){ return upPlain(e.typed||e.name)===upPlain(name); });
+    }).map(function(d){ return d.day; });
+    if(days.length) list.push({name:name, days:days});
+  });
+  return list.sort(function(a,b){ return a.days[0]-b.days[0] || (a.name<b.name?-1:1); });
+}
+function upUnanswered(){
+  return upQuestions(UP.preview).filter(function(q){ return !UP.answers[q.name]; });
+}
+
+function upAnswer(name,answer){
+  if(answer) UP.answers[name]=answer; else delete UP.answers[name];
+  // With several names, wait for the last answer before asking for a new preview
+  if(!answer || !upUnanswered().length) upPreview(UP.preview.tab); else upRender();
+}
+
+// ---- Publish and Undo ----
+
+function upPublish(){
+  var p=UP.preview;
+  if(upNoPassword('Publish')) return;
+  upStart('Publishing '+upTitle(p)+'… Please keep this page open.',true);
+  upPost(upFileRequest('publishUpload',p.tab)).then(function(data){
+    if(data.status==='success') upPublished(data.saved,data.notesSaved,data.replaced,'');
+    else if(data.code==='INVALID') upPreview(p.tab,(data.message||'')+' Nothing was saved.');
+    else if(UP_NOT_SAVED.indexOf(data.code)>=0) upRefused(data,'Nothing was saved.');
+    else upCheckPublished((data.code && data.message) || 'Something went wrong on the website.',UP_CHECK_NOW);
+  },function(){ upCheckPublished('The connection dropped.',UP_CHECK_WAITS); });
+}
+
+function upUndo(){
+  var p=UP.preview, title=upTitle(p);
+  if(upNoPassword('Undo')) return;
+  upStart('Putting '+title+' back the way it was…',true);
+  upPost({action:'undoUpload', month:p.month, year:p.year}).then(function(data){
+    if(data.status==='success') upUndone(data.restored,data.notesRestored);
+    else if(UP_NOT_SAVED.indexOf(data.code)>=0) upRefused(data,'Nothing was changed. The website still has the '+title+' from your file.');
+    else upCheckUndone((data.code && data.message) || 'Something went wrong on the website.',UP_CHECK_NOW);
+  },function(){ upCheckUndone('The connection dropped.',UP_CHECK_WAITS); });
+}
+
+function upPublished(saved,notesSaved,replaced,note){
+  UP.done={undone:false, title:upTitle(UP.preview), heading:upTitle(UP.preview)+' is published',
+    lines:[upCount(saved,'shift')+' and '+upCount(notesSaved,'course note')+' from your file are now on the website.'
+      +(replaced?' They took the place of the '+upCount(replaced,'shift')+' that '+(replaced===1?'was':'were')+' there before.':'')]};
+  if(note) UP.done.lines.push(note);
+  UP.answers={}; // the script remembers them from now on
+  upFinished();
+}
+
+function upUndone(shifts,notes){
+  UP.done={undone:true, title:upTitle(UP.preview), heading:'Undone. '+upTitle(UP.preview)+' is back to how it was',
+    lines:[shifts?'The website has the earlier version again: '+upCount(shifts,'shift')+' and '+upCount(notes,'course note')+'.'
+      :'There is nothing on the website for that month, the same as before.']};
+  upFinished();
+}
+
+// Show the changed month everywhere else on the page. The Scheduler itself reloads when this screen closes.
+function upFinished(){
+  var p=UP.preview;
+  UP.unsure=null; UP.askPassword=false; UP.reload=true;
+  upStop('','');
+  upById('upload-overlay').scrollTop=0;
+  upById('month-filter').value=p.month;
+  upById('sched-month').value=p.month;
+  changeYear(p.year);
+  initYearSelect();
+  upById('sched-cal-view').innerHTML='<div class="empty">Loading...</div>';
+  loadRoster();
+}
+
+// ---- After a dropped connection: look at the website before saying what happened ----
+
+// Resolves to {state, shifts, notes}: 'same' when the site has exactly this preview, 'notes' when only the notes differ
+function upCompare(p){
+  var shifts=[], notes=[];
+  p.days.forEach(function(d){
+    ['Links','Harbor'].forEach(function(c){
+      (d[c]||[]).forEach(function(e){ shifts.push([d.day,c,e.slot,e.name,e.shift].join('|')); });
+    });
+    (d.notes||[]).forEach(function(n){ n.courses.forEach(function(c){ notes.push([d.day,c,n.note].join('|')); }); });
+  });
+  return Promise.all([
+    apiCall({action:'getSchedule', month:p.month, year:p.year}),
+    apiCall({action:'getCourseNotes', month:p.month, year:p.year})
+  ]).then(function(r){
+    if(r[0].status!=='success' || r[1].status!=='success') throw new Error('could not read the month');
+    var siteShifts=r[0].entries.map(function(e){ return [parseInt(e.date.split(' ')[1]),e.course,e.slot,e.name,e.shift].join('|'); });
+    var siteNotes=r[1].notes.map(function(n){ return [n.day,n.course,n.note].join('|'); });
+    function same(a,b){ return a.sort().join('\n')===b.sort().join('\n'); }
+    return {state:!same(shifts,siteShifts)?'different':same(notes,siteNotes)?'same':'notes', shifts:siteShifts.length, notes:siteNotes.length};
+  });
+}
+
+// Keeps comparing until "settled" is happy or the waits run out. Rejects if the last look could not reach the website.
+function upCompareUntil(settled,waits){
+  var p=UP.preview;
+  function look(i){
+    return new Promise(function(go){ setTimeout(go,waits[i]); }).then(function(){ return upCompare(p); }).then(function(r){
+      return settled(r) || i===waits.length-1 ? r : look(i+1);
+    },function(err){
+      if(i===waits.length-1) throw err;
+      return look(i+1);
+    });
+  }
+  return look(0);
+}
+
+function upCheckPublished(why,waits){
+  var p=UP.preview, title=upTitle(p);
+  upStart(why+' Checking whether '+title+' was saved… Please keep this page open.',true);
+  upCompareUntil(function(r){ return r.state==='same'; },waits).then(function(r){
+    if(r.state==='same') upPublished(r.shifts,r.notes,p.currentCount,why+' The website was checked afterwards, and it has everything in your file.');
+    else if(r.state==='notes') upStopSure(why+' The shifts on the website match your file, but the course notes do not. Press Publish again to finish.');
+    else upStopSure(why+' '+title+' was not saved: the website does not have the version in your file. Your file is still here, so press Publish to try again.');
+  },function(){ upUnsure(why,'was saved',upCheckPublished); });
+}
+
+function upCheckUndone(why,waits){
+  var title=upTitle(UP.preview);
+  upStart(why+' Checking whether '+title+' was put back… Please keep this page open.',true);
+  upCompareUntil(function(r){ return r.state!=='same'; },waits).then(function(r){
+    if(r.state!=='same') upUndone(r.shifts,r.notes);
+    else upStopSure(why+' Nothing was changed: the website still has the '+title+' from your file. Press Undo to try again.');
+  },function(){ upUnsure(why,'was put back',upCheckUndone); });
+}
+
+function upStopSure(text){ UP.unsure=null; upStop('error',text); }
+
+function upUnsure(why,what,check){
+  UP.unsure=function(){ check(why,UP_CHECK_NOW); };
+  upStop('error',why+' The website cannot be reached right now, so it is not known yet whether '+upTitle(UP.preview)+' '+what+'. Check your internet connection, then press Check Again.');
+}
+
+// ---- Drawing the screen ----
+
+function upRender(){
+  var overlay=upById('upload-overlay'), p=UP.preview, done=UP.done, results=upById('up-results');
+  var focused=document.activeElement;
+  if(focused && results.contains(focused)) UP.focusId=focused.id;
+
+  upById('up-form').style.display=done && !UP.askPassword?'none':'block';
+  upById('up-file-row').style.display=done?'none':'block';
+  upById('up-file-name').textContent=UP.file?UP.file.name:'No file chosen yet';
+  // Once the preview is up to date there is nothing left to ask it for
+  upById('up-show').style.display=!UP.file || (p && UP.sentAnswers===JSON.stringify(UP.answers))?'none':'';
+
+  var parts=[];
+  if(done) parts=[upDoneCard(done)];
+  else if(p) parts=[upMonthCard(p), upQuestionCard(p), upProblemCard(p), upChangesCard(p), upCheckCard(p), upTable(p)];
+  results.textContent='';
+  parts.forEach(function(el){ if(el) results.appendChild(el); });
+
+  var ready=upBar(p,done);
+  overlay.querySelectorAll('button,select,input').forEach(function(c){ c.disabled=UP.busy; });
+  upById('up-publish').disabled=UP.busy || !ready;
+  upById('up-back').disabled=UP.saving;
+  if(!UP.busy && UP.focusId){
+    var again=upById(UP.focusId); UP.focusId='';
+    if(again) again.focus({preventScroll:true});
+  }
+}
+
+// The strip at the bottom: what is going on, what Publish will do, and the button. Returns whether the button can be pressed.
+function upBar(p,done){
+  var msg=upById('up-message'), sentence=upById('up-sentence'), btn=upById('up-publish'), ready=false, text='';
+  msg.className='up-'+UP.kind;
+  msg.textContent=UP.message;
+  btn.style.display=UP.unsure || (p && !done)?'':'none';
+  if(UP.unsure){
+    btn.textContent='Check Again'; btn.onclick=UP.unsure; ready=true;
+  } else if(p && !done){
+    btn.textContent='Publish '+upTitle(p); btn.onclick=upPublish;
+    if((p.problems||[]).length) text=upTitle(p)+' cannot be published until the workbook is fixed.';
+    else if(upUnanswered().length) text='Answer the '+(upUnanswered().length===1?'question':'questions')+' above, then you can publish.';
+    else if(UP.sentAnswers!==JSON.stringify(UP.answers)) text='Press Show Preview to use your answers.';
+    else if(!p.canPublish) text=upTitle(p)+' cannot be published yet.';
+    else {
+      ready=true;
+      text=p.currentCount
+        ? 'This replaces '+upTitle(p)+' ('+upCount(p.currentCount,'shift')+' now, '+p.newCount+' in your file).'
+        : 'This puts '+upTitle(p)+' on the website ('+upCount(p.newCount,'shift')+'). Nothing is there for that month yet.';
+    }
+  }
+  sentence.textContent=UP.busy?'':text;
+  upById('up-bar').style.display=UP.message || (p && !done)?'block':'none';
+  return ready;
+}
+
+function upDoneCard(done){
+  var card=upEl('div','up-card up-done'), row=upEl('div','up-row');
+  card.appendChild(upEl('h2','',(done.undone?'↩ ':'✓ ')+done.heading));
+  done.lines.forEach(function(t){ var line=upEl('p','',t); line.style.marginBottom='10px'; card.appendChild(line); });
+  var see=upEl('button','up-btn','See '+done.title); see.onclick=hideUploadView; row.appendChild(see);
+  if(!done.undone){
+    var undo=upEl('button','up-btn up-btn-plain','Undo'); undo.onclick=upUndo; row.appendChild(undo);
+  }
+  var more=upEl('button','up-btn up-btn-gold',done.undone?'Upload Again':'Upload Another Month');
+  more.onclick=function(){ UP.done=null; UP.preview=null; UP.unsure=null; UP.askPassword=false; upStop('',''); };
+  row.appendChild(more);
+  card.appendChild(row);
+  if(!done.undone) card.appendChild(upEl('p','up-hint','Undo puts back what the website had for '+done.title+' before this upload.')).style.marginTop='12px';
+  return card;
+}
+
+function upMonthCard(p){
+  var card=upEl('div','up-card'), tabs=p.tabs||[];
+  card.appendChild(upEl('h2','',upTitle(p)));
+  if(tabs.length<2) return card;
+  var label=upEl('label','up-label','Your file has '+tabs.length+' months. Is this the one you want to publish?');
+  label.htmlFor='up-tab';
+  var sel=upEl('select','up-input'); sel.id='up-tab';
+  tabs.forEach(function(t){
+    var twin=tabs.some(function(o){ return o!==t && upTitle(o)===upTitle(t); });
+    var opt=upEl('option','',upTitle(t)+(twin?' (tab "'+t.tab+'")':''));
+    opt.value=t.tab; opt.selected=t.tab===p.tab;
+    sel.appendChild(opt);
+  });
+  sel.onchange=function(){ upPreview(sel.value); };
+  card.appendChild(label); card.appendChild(sel);
+  return card;
+}
+
+function upQuestionCard(p){
+  var questions=upQuestions(p);
+  if(!questions.length) return null;
+  var card=upEl('div','up-card up-question');
+  questions.forEach(function(q,i){
+    var name=q.name, box=upEl('div'), answer=UP.answers[name]||{};
+    if(i) box.style.marginTop='18px';
+    var label=upEl('label','up-label','Who is '+name+'?'); label.htmlFor='up-who-'+i; label.style.fontSize='18px';
+    box.appendChild(label);
+    var hint=upEl('p','',name+' is on '+p.month+' '+q.days.join(', ')+' and is not a name the website knows.'); hint.style.marginBottom='8px';
+    box.appendChild(hint);
+    var sel=upEl('select','up-input'); sel.id='up-who-'+i;
+    [['','-- Choose --'],['new','This is a new starter']].forEach(function(o){ var opt=upEl('option','',o[1]); opt.value=o[0]; sel.appendChild(opt); });
+    sel.options[1].selected=!!answer.newStarter;
+    var group=upEl('optgroup'); group.label='Or another way of writing:';
+    (p.starters||[]).forEach(function(s){
+      var opt=upEl('option','',s); opt.value='is:'+s; opt.selected=answer.starter===s;
+      group.appendChild(opt);
+    });
+    sel.appendChild(group);
+    sel.onchange=function(){
+      upAnswer(name, sel.value==='new' ? {newStarter:true} : sel.value ? {starter:sel.value.substring(3)} : null);
+    };
+    box.appendChild(sel);
+    card.appendChild(box);
+  });
+  return card;
+}
+
+function upList(items){
+  var ul=upEl('ul');
+  items.forEach(function(t){ ul.appendChild(upEl('li','',t)); });
+  return ul;
+}
+function upMessages(list){ return (list||[]).map(function(m){ return m.message; }); }
+
+function upProblemCard(p){
+  var list=upMessages(p.problems);
+  if(!list.length) return null;
+  var card=upEl('div','up-card up-problems');
+  card.appendChild(upEl('h3','',list.length===1?'One thing needs fixing first':list.length+' things need fixing first'));
+  card.appendChild(upEl('p','','Fix '+(list.length===1?'this':'these')+' in Excel, save the workbook, then press Choose Excel File and pick it again.'));
+  card.appendChild(upList(list));
+  return card;
+}
+
+function upChangesCard(p){
+  if(!p.currentCount) return null;
+  var list=p.changes||[], card=upEl('div','up-card');
+  card.appendChild(upEl('h3','','What will change'));
+  if(!list.length) card.appendChild(upEl('p','','Nothing. Your file matches what the website has now.'));
+  else if(list.length<=10) card.appendChild(upList(list));
+  else {
+    var more=upEl('details');
+    more.appendChild(upEl('summary','',list.length+' changes. Press here to see them all.'));
+    more.appendChild(upList(list));
+    card.appendChild(more);
+  }
+  return card;
+}
+
+function upCheckCard(p){
+  var list=upMessages(p.checks);
+  if(!list.length) return null;
+  var card=upEl('div','up-card up-checks');
+  card.appendChild(upEl('h3','','Please check'));
+  var marked=p.checks.some(function(c){ return c.day; });
+  card.appendChild(upEl('p','',(list.length===1?'This does':'These do')+' not stop you from publishing.'+(marked?' Look for yellow in the schedule below.':'')));
+  card.appendChild(upList(list));
+  return card;
+}
+
+// One row per day, laid out like the workbook
+function upTable(p){
+  var marks={}, unknown=(p.unknownNames||[]).map(function(u){ return u.name; });
+  (p.unknownNames||[]).forEach(function(u){ (u.days||[]).forEach(function(d){ marks[d]='up-check-row'; }); });
+  (p.checks||[]).forEach(function(m){ marks[m.day]='up-check-row'; });
+  (p.problems||[]).forEach(function(m){ marks[m.day]='up-problem-row'; });
+
+  var wrap=upEl('div','table-wrap'), table=upEl('table','up-table'), head=upEl('tr'), body=upEl('tbody');
+  wrap.style.marginBottom='8px';
+  [['Day','18%'],['Links','27%'],['Harbor','27%'],['Course Notes','28%']].forEach(function(c){
+    var th=upEl('th','',c[0]); th.style.width=c[1]; head.appendChild(th);
+  });
+  table.appendChild(upEl('thead')).appendChild(head);
+  (p.days||[]).forEach(function(d){
+    var tr=upEl('tr',marks[d.day]||'');
+    var date=upEl('td','',String(d.weekday||'').substring(0,3)+' ');
+    date.appendChild(upEl('span','up-date',p.month.substring(0,3)+' '+d.day));
+    tr.appendChild(date);
+    ['Links','Harbor'].forEach(function(c){
+      var td=upEl('td');
+      (d[c]||[]).forEach(function(e){
+        var line=upEl('div');
+        line.appendChild(upEl('span',unknown.indexOf(e.name)>=0?'up-unknown':'',e.name));
+        line.appendChild(document.createTextNode(' '+(e.shift||'')));
+        if(e.typed) line.appendChild(upEl('span','up-typed','your file says '+e.typed));
+        td.appendChild(line);
+      });
+      tr.appendChild(td);
+    });
+    var notes=upEl('td');
+    (d.notes||[]).forEach(function(n){
+      var line=upEl('div');
+      if(n.courses.length===1) line.appendChild(upEl('span','badge badge-'+n.courses[0].toLowerCase(),n.courses[0]));
+      line.appendChild(document.createTextNode(n.note));
+      notes.appendChild(line);
+    });
+    tr.appendChild(notes);
+    body.appendChild(tr);
+  });
+  table.appendChild(body);
+  wrap.appendChild(table);
+  return wrap;
+}
 
 function printRequestsView(){
   var month = document.getElementById('req-view-month').value;
