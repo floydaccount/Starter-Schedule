@@ -1,26 +1,33 @@
-// Starter names that come from the Google Sheet.
+// The starter names in the page's lists.
 import { apiRead } from './backend.js';
+import { RAW_DATA } from './schedule-2026.js';
 import { state } from './state.js';
 
-// Adds starters the Google Sheet knows about to the built-in names. If this fails, the built-in names still work.
-export function loadRoster(){
-  apiRead({action:'getRoster'}).then(function(data){
-    if(!data || data.status!=='success' || !Array.isArray(data.starters)) return;
-    data.starters.forEach(function(n){
-      // Other parts of this page put names straight into HTML, so skip anything that could be markup
-      if(typeof n!=='string' || !n.trim() || /[<>"|]/.test(n) || state.allNames.indexOf(n)>=0) return;
-      state.allNames.push(n);
-      ['search-input','person-select','req-name','hours-starter'].forEach(function(id){
-        var sel=document.getElementById(id), before=null;
-        for(var i=0;i<sel.options.length && !before;i++){
-          var v=sel.options[i].value;
-          if(v && v!=='All' && v>n) before=sel.options[i];
-        }
-        var opt=document.createElement('option');
-        opt.value=n; opt.textContent=n;
-        sel.insertBefore(opt,before);
-      });
+// Fills every list with the starters in the Sheet, plus the names in the months that are built into the page.
+// "renamed" (a Map of old to new names) moves a list that has an old name chosen to the new one. Returns the lists whose choice changed.
+export function fillNames(names,renamed){
+  state.allNames=Array.from(new Set(RAW_DATA.map(function(e){ return e.name; }).concat(names))).sort();
+  return ['search-input','person-select','req-name','hours-starter'].map(function(id){ return document.getElementById(id); }).filter(function(sel){
+    var was=sel.value;
+    sel.querySelectorAll('option[data-starter]').forEach(function(o){ o.remove(); });
+    state.allNames.forEach(function(n){
+      var opt=document.createElement('option');
+      opt.value=n; opt.textContent=n; opt.setAttribute('data-starter','');
+      sel.appendChild(opt);
     });
-    state.allNames.sort();
-  }).catch(function(){});
+    sel.value=(renamed && renamed.get(was)) || was;
+    if(sel.selectedIndex<0) sel.selectedIndex=0;
+    return sel.value!==was;
+  });
+}
+
+// Resolves to whether the Sheet's names could be read. If not, the lists stay as they are.
+export function loadRoster(renamed){
+  return apiRead({action:'getRoster'}).then(function(data){
+    if(!data || data.status!=='success' || !Array.isArray(data.starters)) return false;
+    // Other parts of this page put names straight into HTML, so skip anything that could be markup
+    var changed=fillNames(data.starters.filter(function(n){ return typeof n==='string' && n.trim() && !/[<>"|]/.test(n); }),renamed);
+    if(!renamed) changed.forEach(function(sel){ sel.dispatchEvent(new Event('change')); });
+    return true;
+  }).catch(function(){ return false; });
 }

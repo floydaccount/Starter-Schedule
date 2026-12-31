@@ -1,8 +1,7 @@
 // Logging in, and filling the page once someone has.
 import { selectPerson } from './person.js';
-import { RAW_DATA } from './schedule-2026.js';
 import { renderSearch } from './search.js';
-import { loadRoster } from './starters.js';
+import { fillNames, loadRoster } from './starters.js';
 import { state } from './state.js';
 import { initYearSelect } from './year.js';
 
@@ -29,32 +28,11 @@ export function doLogin(){
 }
 
 function initApp(){
-  var seen={},names=[];
-  for(var i=0;i<RAW_DATA.length;i++){if(!seen[RAW_DATA[i].name]){seen[RAW_DATA[i].name]=true;names.push(RAW_DATA[i].name);}}
-  // Add starters not in RAW_DATA (new starters or July+ only starters)
-  var extraNames=['Andrew L','Geno','Greg','John F','Nick'];
-  extraNames.forEach(function(n){ if(!seen[n]){seen[n]=true;names.push(n);} });
-  state.allNames=names.sort();
+  // Until the Sheet answers: starters who are not in the built-in months
+  fillNames(['Andrew L','Geno','Greg','John F','Nick']);
   initYearSelect();
-  var ss=document.getElementById('search-input'),ps=document.getElementById('person-select'),rs=document.getElementById('req-name');
-  for(var i=0;i<state.allNames.length;i++){
-    var n=state.allNames[i];
-    ss.innerHTML+='<option value="'+n+'">'+n+'</option>';
-    ps.innerHTML+='<option value="'+n+'">'+n+'</option>';
-    rs.innerHTML+='<option value="'+n+'">'+n+'</option>';
-  }
   document.getElementById('search-input').onchange=renderSearch;
   document.getElementById('course-filter').onchange=renderSearch;
-
-  // Populate hours-starter dropdown
-  var hoursStarter = document.getElementById('hours-starter');
-  if(hoursStarter){
-    for(var i=0;i<state.allNames.length;i++){
-      var opt = document.createElement('option');
-      opt.value = state.allNames[i]; opt.textContent = state.allNames[i];
-      hoursStarter.appendChild(opt);
-    }
-  }
 
   document.getElementById('person-select').onchange=function(){selectPerson(this.value);};
 

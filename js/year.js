@@ -24,6 +24,8 @@ export function changeYear(y){
   var sc=document.getElementById('sched-content'); if(sc){ sc.style.display='none'; }
   var cv=document.getElementById('sched-cal-view'); if(cv) cv.innerHTML='<div class="empty">Year changed - click Load Month</div>';
   var lv=document.getElementById('sched-list-view'); if(lv) lv.innerHTML='';
+  // The days off marked on this calendar were just forgotten, so sending it would save none
+  document.getElementById('req-calendar').innerHTML=''; document.getElementById('req-status').textContent='';
   renderSearch();
   if(document.getElementById('notes-month') && document.getElementById('notes-month').value) renderCourseNotes();
   if(document.getElementById('hours-month') && document.getElementById('hours-month').value) renderHours();

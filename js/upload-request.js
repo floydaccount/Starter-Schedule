@@ -1,24 +1,7 @@
 // Upload Schedule: requests to the script, and comparing the website with a preview.
 import { apiCall } from './backend.js';
-import { BACKEND_URL } from './config.js';
-import { UP, upById } from './upload-state.js';
-
-var UP_TIMEOUT=150000;
-
-// ---- Talking to the script ----
-
-// The password goes only in the body of the request, never in the address
-export function upPost(body){
-  var stop=new AbortController(), timer=setTimeout(function(){ stop.abort(); }, UP_TIMEOUT);
-  body.password=upById('up-password').value;
-  return fetch(BACKEND_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(body),signal:stop.signal})
-    .then(function(r){ return r.json(); })
-    .then(function(data){
-      clearTimeout(timer);
-      if(!data || !data.status) throw new Error('unexpected reply');
-      return data;
-    },function(err){ clearTimeout(timer); throw err; });
-}
+import { upLookUntil } from './up-screen.js';
+import { UP } from './upload-state.js';
 
 export function upFileRequest(action,tab){
   var body={action:action, fileName:UP.file.name, fileBase64:UP.file.base64};
@@ -26,8 +9,6 @@ export function upFileRequest(action,tab){
   if(Object.keys(UP.answers).length) body.answers={names:UP.answers};
   return body;
 }
-
-// ---- After a dropped connection: look at the website before saying what happened ----
 
 // Resolves to {state, shifts, notes}: 'same' when the site has exactly this preview, 'notes' when only the notes differ
 function upCompare(p){
@@ -50,16 +31,8 @@ function upCompare(p){
   });
 }
 
-// Keeps comparing until "settled" is happy or the waits run out. Rejects if the last look could not reach the website.
+// For after a dropped connection: keeps comparing until "settled" is happy or the waits run out
 export function upCompareUntil(settled,waits){
   var p=UP.preview;
-  function look(i){
-    return new Promise(function(go){ setTimeout(go,waits[i]); }).then(function(){ return upCompare(p); }).then(function(r){
-      return settled(r) || i===waits.length-1 ? r : look(i+1);
-    },function(err){
-      if(i===waits.length-1) throw err;
-      return look(i+1);
-    });
-  }
-  return look(0);
+  return upLookUntil(function(){ return upCompare(p); },settled,waits);
 }
