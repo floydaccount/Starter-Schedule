@@ -64,13 +64,13 @@ export function coming(who){
   return out.sort((a,b)=>dateOf(a.y,a.month,a.d)-dateOf(b.y,b.month,b.d) || inOrder(a,b));
 }
 
-// Course notes for one day. The same note for both courses is shown once
+// Course notes for one day, filled with the course's color. The same note for both courses is shown once, half green and half blue
 const flag='<svg class="flag" viewBox="0 0 16 20" aria-hidden="true"><path d="M3 19V2l11 4-11 5"/></svg>';
 export function noteLines(list){
   const by={}; list.forEach(n=>{ const text=String(n.note||'').trim(); if(text) (by[text]=by[text]||[]).push(n.course); });
   return Object.keys(by).map(text=>{
     const one=new Set(by[text]).size===1?by[text][0]:'', named=one && !text.toLowerCase().includes(one.toLowerCase());
-    return `<p class="note ${esc(one.toLowerCase())}">${flag}<span>${named?esc(one)+': ':''}${esc(text)}</span></p>`;
+    return `<p class="note ${one?esc(one.toLowerCase()):'both'}">${flag}<span>${one?'':'<span class="sr">Links and Harbor: </span>'}${named?esc(one)+': ':''}${esc(text)}</span></p>`;
   }).join('');
 }
 
