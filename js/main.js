@@ -4,7 +4,7 @@ import { changeList, changes, closeMonth, copy, isOpen, moveToNew, openMonth, sa
 import { esc } from './escape.js';
 import { FIRST_YEAR, clock, isNow, monthList, names, now, short, ui } from './ui.js';
 import { changesForm, fixForm, othersThatDay } from './view-fix.js';
-import { hoursView } from './view-hours.js';
+import { hoursView, isPhone } from './view-hours.js';
 import { myShifts, whoAreYou } from './view-my.js';
 import { schedule } from './view-schedule.js';
 
@@ -26,10 +26,8 @@ function draw(){
   drawMonth(); drawStatus(); drawSave();
   put('tabs',Object.entries(TABS[ui.role]).map(([k,v])=>`<button data-act="tab" data-tab="${k}"${k===ui.tab?' class="on" aria-current="page"':''}>${v}</button>`).join(''));
   if(put('screen',SCREENS[ui.tab]()) && id && $(id)) $(id).focus({preventScroll:true});
-  const table=$('hours-wrap'), at=ui.year+ui.month;
-  if(table && (!wrap || shown.at!==at)) { table.scrollLeft=0; table.scrollLeft=table.querySelector('.here').getBoundingClientRect().left-table.querySelector('th').getBoundingClientRect().right; } // a phone starts at the month on screen
-  else if(table) table.scrollLeft=left;
-  shown.at=at;
+  if($('hours-wrap') && wrap && shown.at===ui.year+ui.month) $('hours-wrap').scrollLeft=left; // sorting doesn't slide a phone back
+  shown.at=ui.year+ui.month;
   if(ui.jump) toDay();
 }
 function drawMonth(){
@@ -84,8 +82,9 @@ function toMonth(year, month){
 }
 function step(by){ const list=monthList(), to=list[list.findIndex(x=>x.year===ui.year && x.month===ui.month)+by]; if(to) toMonth(to.year,to.month); }
 function toDay(){ // the whole month is in view on a computer, so only a phone moves to today
-  const row=$('day-'+ui.day); if(row && ui.day>1 && matchMedia('(max-width:999px)').matches) row.scrollIntoView({block:'start'});
+  const row=$('day-'+ui.day); if(row && ui.day>1 && isPhone()) row.scrollIntoView({block:'start'});
 }
+matchMedia('(max-width:999px)').addEventListener('change',()=>draw());
 ['wheel','touchmove','keydown'].forEach(e=>window.addEventListener(e,()=>{ ui.jump=false; },{passive:true}));
 
 // ---- questions. Nobody loses changes without being asked ----

@@ -41,7 +41,7 @@ header{position:sticky;top:0;z-index:10;background:var(--green);color:var(--gold
 #status{position:fixed;top:calc(var(--head) + 6px);left:50%;transform:translateX(-50%);z-index:9;background:var(--gold-pale);padding:4px 14px;font-size:16px;white-space:nowrap;pointer-events:none;} #status.bad{position:static;transform:none;white-space:normal;pointer-events:auto;}
 
 /* The month: on a phone a line of shifts for each day, Links left and Harbor right */
-.page{padding:0 8px;} .bar{display:flex;align-items:center;gap:14px;padding:6px 0;margin:0;} .bar select{max-width:210px;} .hrs{font-size:21px;color:var(--green);}
+.page{padding:0 8px;} .bar{display:flex;flex-wrap:wrap;align-items:center;gap:0 14px;padding:6px 0;margin:0;} .needs{color:var(--red);} .needs .link{color:inherit;min-height:40px;} .bar select{max-width:210px;} .hrs{font-size:21px;color:var(--green);}
 .key{margin-left:auto;font-size:16px;} .key i{display:inline-block;width:14px;height:14px;margin:0 4px 0 12px;vertical-align:-1px;background:var(--links);} .key .harbor{background:var(--harbor);}
 .heads{display:grid;grid-template-columns:46px 1fr 1fr;gap:4px;position:sticky;top:var(--head);z-index:4;background:var(--cream);font-size:16px;padding:2px 0;}
 .cal .dow,.blank{display:none;}
@@ -57,7 +57,7 @@ header{position:sticky;top:0;z-index:10;background:var(--green);color:var(--gold
 .edit .s{min-height:40px;align-items:center;}
 
 /* My Shifts */
-.top{display:grid;gap:10px;padding:10px 0;} .big{font-size:30px;line-height:1.15;font-weight:bold;color:var(--green);} .top h2{font-size:18px;margin-bottom:2px;} .now{background:var(--gold-pale);margin:0 -8px;padding:8px;} .now .crew{margin-top:4px;}
+.next,.sum{padding:8px 0;} .big{font-size:30px;line-height:1.15;font-weight:bold;color:var(--green);} .my h2{font-size:19px;margin-bottom:2px;} .now{background:var(--gold-pale);margin:0 -8px;padding:8px;} .now .crew{margin-top:4px;}
 
 /* What is not saved, and the questions */
 #save-bar{position:fixed;left:0;right:0;bottom:var(--tabs);z-index:31;background:var(--card);border-top:3px dashed var(--green);padding:6px 12px;display:flex;flex-wrap:wrap;align-items:center;gap:2px 16px;} #save-bar span{flex:1 1 150px;font-weight:bold;}
@@ -67,12 +67,16 @@ dialog{margin:auto;border:2px solid var(--green);background:var(--card);color:va
 .buttons{display:flex;gap:10px;margin-top:8px;} .buttons .btn{flex:1;}
 .change{display:flex;justify-content:space-between;align-items:center;gap:12px;border-bottom:1px solid var(--rule);padding:8px 0;} .change .btn{flex:none;}
 
-/* Hours: the names and the year stay put while a phone slides through the months */
-#hours-wrap{overflow:auto;max-height:calc(100vh - var(--head) - var(--tabs) - 16px);max-height:calc(100dvh - var(--head) - var(--tabs) - 16px);margin-top:8px;border:1px solid var(--rule);} .has-bar #hours-wrap{max-height:calc(100dvh - var(--head) - var(--tabs) - 116px);}
-.hours{width:100%;border-collapse:separate;border-spacing:0;background:var(--card);font-size:16px;} .hours th,.hours td{border:solid var(--rule);border-width:0 1px 1px 0;padding:4px 5px;text-align:right;white-space:nowrap;height:36px;background:var(--card);}
-.hours tr > :first-child{position:sticky;left:0;z-index:1;text-align:left;} .hours tr > :last-child{position:sticky;right:0;z-index:1;border-width:0 0 1px 1px;font-weight:bold;}
-.hours thead th{position:sticky;top:0;z-index:2;background:var(--green);color:var(--gold-pale);padding:0;} .hours thead tr > :first-child,.hours thead tr > :last-child{z-index:3;} .hours thead button{width:100%;min-height:44px;padding:0 6px;font-weight:bold;text-align:inherit;} .hours thead button:hover{text-decoration:underline;} .arrow{font-size:14px;margin-left:3px;} .hours [aria-sort]{background:var(--links);}
-.hours tfoot > tr > *{position:sticky;bottom:0;z-index:2;background:var(--gold-pale);} .hours tfoot tr > :first-child,.hours tfoot tr > :last-child{z-index:3;} .hours .mine > *{background:#e2eee3;font-weight:bold;}
+/* Hours: hours lined up on the right, shifts smaller after them, and more green for more hours. Names and headings stay in view */
+.hours-page{width:fit-content;max-width:100%;margin:0 auto;} .hours-page h1{font-size:21px;margin:0;padding:5px 0;}
+#hours-wrap{overflow:auto;max-height:calc(100vh - var(--head) - var(--tabs) - 44px);max-height:calc(100dvh - var(--head) - var(--tabs) - 44px);} .has-bar #hours-wrap{max-height:calc(100dvh - var(--head) - var(--tabs) - 150px);}
+.hours{border-collapse:separate;border-spacing:0;background:var(--card);line-height:1.2;font-variant-numeric:tabular-nums lining-nums;}
+.hours th,.hours td{border-bottom:1px solid var(--rule);padding:0 9px;height:34px;white-space:nowrap;text-align:right;background:var(--card);} .hours tr > :first-child{position:sticky;left:0;z-index:1;text-align:left;font-weight:normal;padding-right:16px;}
+.h,.n{display:inline-block;} .h{width:calc(var(--h)*.64em);} .n{width:calc((var(--n)*.64em + .8em)*.78);margin-left:5px;text-align:left;font-size:.78em;color:#454e45;font-weight:normal;} .total .h{width:calc(var(--th)*.7em);} .total .n{width:calc((var(--tn)*.64em + .8em)*.78);}
+.hours .total{font-weight:bold;border-left:10px solid var(--cream);}
+.hours .t1{background:#f3f8f1;} .hours .t2{background:#e3efe2;} .hours .t3{background:#d0e5d1;} .hours .t4{background:#bcdac0;} .hours .t5{background:#a8d0af;} .hours .t6{background:#94c59e;}
+.hours thead th{position:sticky;top:0;z-index:2;background:var(--green);color:var(--gold-pale);padding:0;border:0;} .hours thead .total{border-left:10px solid var(--cream);} .hours thead tr > :first-child{z-index:3;padding:0;} .hours thead button{width:100%;min-height:40px;padding:0 9px;font-weight:bold;text-align:inherit;} .hours thead button:hover{text-decoration:underline;} .arrow{font-size:14px;margin-right:4px;} .hours thead [aria-sort]{background:var(--links);}
+.hours tfoot tr > *{position:sticky;bottom:0;z-index:2;background:var(--gold-pale);border:0;} .hours tfoot .total{border-left:10px solid var(--cream);} .hours tfoot tr > :first-child{z-index:3;font-weight:bold;} .hours .mine > :first-child{font-weight:bold;background:var(--gold-pale);}
 
 @media (max-width:999px){ #save-bar .btn{flex:1 1 100%;} }
 @media (min-width:1000px){
@@ -84,7 +88,11 @@ dialog{margin:auto;border:2px solid var(--green);background:var(--card);color:va
   .cal .dow{display:block;background:var(--green);color:var(--gold-pale);font-size:16px;padding:2px 8px;} .blank{display:block;background:var(--cream);border:solid var(--rule);border-width:0 1px 0 0;}
   .day{grid-template:"d n p" auto "c c c" 1fr/auto minmax(0,1fr) auto;column-gap:8px;border:solid var(--rule);border-width:0 1px 1px 0;padding:1px 5px 4px;} .wd{display:none;} .day h3{font-size:19px;padding-top:2px;}
   .notes{align-self:center;} .plus{align-self:start;width:28px;min-height:24px;} .cal .crew{grid-template-columns:1fr;gap:2px;align-content:start;} .cal .crew > div{gap:2px;} .cal .s{min-height:0;padding-block:0;line-height:1.28;}
-  .top{grid-template-columns:1fr 1fr;gap:12px;} .now{margin:0;}
+  .now{margin:0;} .hours th,.hours td{height:30px;} .hours thead button{min-height:34px;} .hours .total{position:sticky;right:0;z-index:1;} .hours thead .total,.hours tfoot .total{z-index:3;}
 }
-@media (min-width:1200px){ .brand{display:block;} }
+@media (min-width:1200px){ /* room for the next shift and today beside the month, so it all fits without scrolling */
+  .brand{display:block;}
+  .my{display:grid;grid-template:"m next" auto "m now" auto "m sum" auto "m foot" 1fr/minmax(0,1fr) 270px;gap:0 14px;padding-top:10px;padding-bottom:10px;}
+  .next{grid-area:next;padding-top:0;} .now{grid-area:now;padding:10px;} .now .crew{grid-template-columns:1fr;} .sum{grid-area:sum;padding-top:14px;} .foot{grid-area:foot;align-self:end;text-align:left;} .the-month{grid-area:m;} .my .cal{min-height:calc(100vh - var(--head) - 20px);} .my .key{margin:4px 0;} .my .key i:first-child{margin-left:0;}
+}
 @media (max-width:999px){ .cal.one .day:not(.mine){display:none;} }

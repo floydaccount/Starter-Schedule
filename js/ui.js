@@ -8,7 +8,7 @@ export const DAYS=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','
 export const ui={
   role:'', who:'', tab:'', year:0, month:'',
   day:0, jump:false,              // the day a phone opens the list at, until everything is read or the person scrolls
-  show:'',                        // Schedule: '' everyone, or a name
+  show:'',                        // Schedule: '' everyone, '*' course notes only, or a name
   sort:{by:'total', down:true},   // Hours: 'name', a month or 'total'
   offline:false, save:'', savedAt:0, savedMonth:'', clash:[]
 };
@@ -45,6 +45,13 @@ export function hoursMap(y){
   return map;
 }
 export const hours=c=>c&&c.n?`${Math.round(c.h*10)/10}h (${c.n})`:'';
+
+// Days from today on when a course has nobody: [{day, course}]. Fewer than four people can be the whole plan, so that isn't a gap
+export function needing(y,m){
+  const list=monthShifts(y,m), out=[]; if(!list.length) return out;
+  for(let d=1;d<=daysIn(y,m);d++){ const c=isPast(y,m,d)?'':COURSES.find(k=>!list.some(e=>e.course===k && dayOf(e)===d)); if(c) out.push({day:d, course:c}); }
+  return out;
+}
 
 // Shifts still to come for one person, across the turn of the year
 export function coming(who){
