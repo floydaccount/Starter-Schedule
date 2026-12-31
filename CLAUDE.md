@@ -25,11 +25,17 @@ People type real passwords themselves. Don't ask for one. The upload password on
 
 ```
 node --test tests/                              # the page's files, about a second
-node --test apps-script/dev/rules.test.js       # reading workbooks and the schedule rules, about a second
+node --test apps-script/dev/rules.test.js apps-script/dev/names.test.js   # schedule and name rules, about a second
 node --test apps-script/dev/google.test.js      # saving and undo on a Google test project, several minutes
 ```
 
-- Run the first two after every change. Run the Google tests before the script goes live, or for the part you changed.
+Run only what covers your change, and only at these points, not after every small edit:
+- **Before committing a finished step:** the page tests for a page change, or the rule tests for a script change.
+- **When a task is finished:** the Google tests for the part of the script you changed. If one fails, fix it and rerun that one.
+- **Before the script goes live:** the full Google run, once, on the final script.
+
+Don't rerun anything that already passed on the same code.
+
 - The Google tests share one test Sheet, so never run two at once or while someone is using it.
 - Don't write an imitation of Google's services. Test against the Google test project, as `apps-script/dev/README.md` describes.
 
@@ -37,7 +43,7 @@ node --test apps-script/dev/google.test.js      # saving and undo on a Google te
 
 - There is no build step, and it should stay that way. `js/main.js` connects the controls, and each other module has one job.
 - A new module goes in the import map in `index.html`.
-- After any change in `css/` or `js/`, run the page checks. They give the new `v=` to put everywhere in `index.html`, so browsers don't mix old and new files.
+- Before committing a change in `css/` or `js/`, run the page tests. They give the new `v=` to put everywhere in `index.html`, so browsers don't mix old and new files.
 - No code inside HTML tags, such as `onclick="..."`. Only `js/config.js` names a script address.
 - Names, notes and file contents come from people, so never put them on the page as HTML without escaping them.
 - Green means Links and blue means Harbor.
