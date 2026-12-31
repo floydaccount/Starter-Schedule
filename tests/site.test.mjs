@@ -47,10 +47,11 @@ test('no code is written inside HTML tags', () => {
   for (const file of ['index.html', ...modules]) assert.doesNotMatch(read(file), /\son[a-z]+=\\?["']/, file);
 });
 
-test('every control that main.js connects is on the page', () => {
-  const ids = [...read('js/main.js').matchAll(/^on\('([^']+)'/gm)].map(m => m[1]);
-  assert.ok(ids.length > 20);
-  for (const id of ids) assert.ok(page.includes(`id="${id}"`), `no element with the id ${id}`);
+test('every button that a screen draws is handled in main.js', () => {
+  const main = read('js/main.js'), used = new Set();
+  for (const file of ['index.html', ...modules]) for (const [, act] of read(file).matchAll(/data-act="([a-zA-Z]+)"/g)) used.add(act);
+  assert.ok(used.size > 20);
+  for (const act of used) assert.match(main, new RegExp(`^  ${act}:`, 'm'), `main.js has nothing for data-act="${act}"`);
 });
 
 // Runs js/config.js as if the page had this address. Gives the backend it chose, or stops with what the page then shows.

@@ -1,249 +1,83 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#1a3a1a">
 <title>Starter Schedule</title>
-<link rel="stylesheet" href="css/site.css?v=c15d26f2">
-<link rel="stylesheet" href="css/upload.css?v=c15d26f2">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<link rel="stylesheet" href="css/site.css?v=b17d304d">
+<link rel="stylesheet" href="css/upload.css?v=b17d304d">
 <!-- Browsers keep files for a while, so an update could mix old and new ones. The v= changes with every update.
      tests/site.test.mjs checks that every module is listed here and says what v should be. -->
 <script type="importmap">
 { "imports": {
-  "./js/assignments.js":       "./js/assignments.js?v=c15d26f2",
-  "./js/backend.js":           "./js/backend.js?v=c15d26f2",
-  "./js/config.js":            "./js/config.js?v=c15d26f2",
-  "./js/course-notes.js":      "./js/course-notes.js?v=c15d26f2",
-  "./js/csv-upload.js":        "./js/csv-upload.js?v=c15d26f2",
-  "./js/dates.js":             "./js/dates.js?v=c15d26f2",
-  "./js/days-off.js":          "./js/days-off.js?v=c15d26f2",
-  "./js/escape.js":            "./js/escape.js?v=c15d26f2",
-  "./js/excel-download.js":    "./js/excel-download.js?v=c15d26f2",
-  "./js/hours.js":             "./js/hours.js?v=c15d26f2",
-  "./js/login.js":             "./js/login.js?v=c15d26f2",
-  "./js/matrix.js":            "./js/matrix.js?v=c15d26f2",
-  "./js/names-cards.js":      "./js/names-cards.js?v=c15d26f2",
-  "./js/names-rules.js":      "./js/names-rules.js?v=c15d26f2",
-  "./js/names.js":            "./js/names.js?v=c15d26f2",
-  "./js/person.js":            "./js/person.js?v=c15d26f2",
-  "./js/requests-calendar.js": "./js/requests-calendar.js?v=c15d26f2",
-  "./js/requests-view.js":     "./js/requests-view.js?v=c15d26f2",
-  "./js/schedule-data.js":     "./js/schedule-data.js?v=c15d26f2",
-  "./js/schedule-table.js":    "./js/schedule-table.js?v=c15d26f2",
-  "./js/scheduler-list.js":    "./js/scheduler-list.js?v=c15d26f2",
-  "./js/scheduler-month.js":   "./js/scheduler-month.js?v=c15d26f2",
-  "./js/scheduler.js":         "./js/scheduler.js?v=c15d26f2",
-  "./js/search.js":            "./js/search.js?v=c15d26f2",
-  "./js/starters.js":          "./js/starters.js?v=c15d26f2",
-  "./js/state.js":             "./js/state.js?v=c15d26f2",
-  "./js/tabs.js":              "./js/tabs.js?v=c15d26f2",
-  "./js/up-screen.js":        "./js/up-screen.js?v=c15d26f2",
-  "./js/upload-cards.js":      "./js/upload-cards.js?v=c15d26f2",
-  "./js/upload-request.js":    "./js/upload-request.js?v=c15d26f2",
-  "./js/upload-state.js":      "./js/upload-state.js?v=c15d26f2",
-  "./js/upload.js":            "./js/upload.js?v=c15d26f2",
-  "./js/year.js":              "./js/year.js?v=c15d26f2"
+  "./js/assignments.js": "./js/assignments.js?v=b17d304d",
+  "./js/backend.js": "./js/backend.js?v=b17d304d",
+  "./js/config.js": "./js/config.js?v=b17d304d",
+  "./js/course-notes.js": "./js/course-notes.js?v=b17d304d",
+  "./js/csv-upload.js": "./js/csv-upload.js?v=b17d304d",
+  "./js/data.js": "./js/data.js?v=b17d304d",
+  "./js/dates.js": "./js/dates.js?v=b17d304d",
+  "./js/days-off.js": "./js/days-off.js?v=b17d304d",
+  "./js/edit.js": "./js/edit.js?v=b17d304d",
+  "./js/escape.js": "./js/escape.js?v=b17d304d",
+  "./js/excel-download.js": "./js/excel-download.js?v=b17d304d",
+  "./js/hours.js": "./js/hours.js?v=b17d304d",
+  "./js/login.js": "./js/login.js?v=b17d304d",
+  "./js/matrix.js": "./js/matrix.js?v=b17d304d",
+  "./js/names-cards.js": "./js/names-cards.js?v=b17d304d",
+  "./js/names-rules.js": "./js/names-rules.js?v=b17d304d",
+  "./js/names.js": "./js/names.js?v=b17d304d",
+  "./js/person.js": "./js/person.js?v=b17d304d",
+  "./js/requests-calendar.js": "./js/requests-calendar.js?v=b17d304d",
+  "./js/requests-view.js": "./js/requests-view.js?v=b17d304d",
+  "./js/schedule-data.js": "./js/schedule-data.js?v=b17d304d",
+  "./js/schedule-table.js": "./js/schedule-table.js?v=b17d304d",
+  "./js/scheduler-list.js": "./js/scheduler-list.js?v=b17d304d",
+  "./js/scheduler-month.js": "./js/scheduler-month.js?v=b17d304d",
+  "./js/scheduler.js": "./js/scheduler.js?v=b17d304d",
+  "./js/search.js": "./js/search.js?v=b17d304d",
+  "./js/starters.js": "./js/starters.js?v=b17d304d",
+  "./js/state.js": "./js/state.js?v=b17d304d",
+  "./js/tabs.js": "./js/tabs.js?v=b17d304d",
+  "./js/ui.js": "./js/ui.js?v=b17d304d",
+  "./js/up-screen.js": "./js/up-screen.js?v=b17d304d",
+  "./js/upload-cards.js": "./js/upload-cards.js?v=b17d304d",
+  "./js/upload-request.js": "./js/upload-request.js?v=b17d304d",
+  "./js/upload-state.js": "./js/upload-state.js?v=b17d304d",
+  "./js/upload.js": "./js/upload.js?v=b17d304d",
+  "./js/view-fix.js": "./js/view-fix.js?v=b17d304d",
+  "./js/view-hours.js": "./js/view-hours.js?v=b17d304d",
+  "./js/view-my.js": "./js/view-my.js?v=b17d304d",
+  "./js/view-schedule.js": "./js/view-schedule.js?v=b17d304d",
+  "./js/year.js": "./js/year.js?v=b17d304d"
 } }
 </script>
-<script type="module" src="js/main.js?v=c15d26f2"></script>
+<script type="module" src="js/main.js?v=b17d304d"></script>
 </head>
 <body>
-<div id="login-screen">
-  <div id="login-box">
-    <div style="font-size:42px;margin-bottom:12px;">&#9971;</div>
-    <h2>Starter Schedule</h2>
-    <p>Wild Dunes Resort</p>
-    <input type="password" id="pw" placeholder="Enter password">
-    <button id="login-btn">Enter</button>
-    <div id="login-error"></div>
+<form id="login">
+  <div class="scorecard">
+    <h1>Starter Schedule</h1>
+    <p>Links and Harbor</p>
+    <label for="pw">Password</label>
+    <input type="password" id="pw" autocomplete="off" autocapitalize="none">
+    <label class="tick"><input type="checkbox" id="show-pw"> Show password</label>
+    <button class="btn">Open the schedule</button>
+    <p id="login-error" role="alert"></p>
   </div>
+</form>
+<div id="app" hidden>
+  <header>
+    <span class="brand">Starter Schedule</span>
+    <div class="month"><button id="earlier" data-act="earlier" aria-label="Month before">‹</button><button id="month-name" data-act="picker"></button><button data-act="later" aria-label="Next month">›</button></div>
+    <nav id="tabs"></nav>
+  </header>
+  <div id="picker" hidden></div>
+  <button id="today" data-act="today" hidden>Back to today</button>
+  <main id="screen"></main>
+  <div id="save-bar" hidden></div>
 </div>
-<div id="header">
-  <span style="font-size:28px;">&#9971;</span>
-  <div id="header-titles">
-    <h1><span id="year-title">2026</span> Starter Schedule</h1>
-    <p>Links &amp; Harbor Courses</p>
-    <div id="coverage-badge">Year: <select id="year-select" style="font-family:Georgia,serif;font-size:13px;padding:2px 6px;border-radius:6px;border:1px solid #c8b87a;"></select></div>
-  </div>
-  <div id="names-status" role="status" style="display:none;align-items:center;flex-wrap:wrap;gap:12px;background:#fff8e1;color:#1a1a1a;border:1px solid #c8a000;border-radius:8px;padding:10px 16px;margin-bottom:14px;font-size:15px;">
-    <span id="names-status-text"></span>
-    <button id="names-retry" style="padding:8px 18px;background:#1a3a1a;color:#e8d8a0;border:none;border-radius:8px;cursor:pointer;font-family:Georgia,serif;font-size:14px;">Try Again</button>
-  </div>
-  <div id="tab-bar">
-    <button class="tab-btn active" id="tab-search">Schedule</button>
-    <button class="tab-btn inactive" id="tab-person">By Person</button>
-    <button class="tab-btn inactive" id="tab-requests" style="display:none">Request Days Off</button>
-    <button class="tab-btn inactive" id="tab-scheduler" style="display:none">Scheduler</button>
-  </div>
-</div>
-<div id="main">
-  <div id="view-search" class="view active">
-    <div id="filters">
-      <select class="filter-select" id="search-input" style="font-size:15px;padding:10px 16px;min-width:200px;"><option value="">All Starters</option></select>
-      <select class="filter-select" id="month-filter"><option value="All">All Months</option><option>January</option><option>February</option><option>March</option><option>April</option><option>May</option><option>June</option><option>July</option><option>August</option><option>September</option><option>October</option><option>November</option><option>December</option></select>
-      <select class="filter-select" id="course-filter"><option value="All">All Courses</option><option>Links</option><option>Harbor</option></select>
-    </div>
-
-    <!-- Hours by Starter section (schedule password only) -->
-    <div id="hours-section" style="margin-top:20px;padding-top:16px;border-top:1px solid #e0d8c8;">
-      <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:16px;">
-        <h3 style="font-size:16px;color:#1a3a1a;margin:0;">Hours by Starter</h3>
-        <select id="hours-month" class="filter-select">
-          <option value="">-- Select Month --</option>
-          <option value="All">All Months</option>
-          <option>January</option><option>February</option><option>March</option>
-          <option>April</option><option>May</option><option>June</option>
-          <option>July</option><option>August</option><option>September</option>
-          <option>October</option><option>November</option><option>December</option>
-        </select>
-        <select id="hours-starter" class="filter-select">
-          <option value="">-- Select Starter --</option>
-          <option value="All">All Starters</option>
-        </select>
-      </div>
-      <div id="hours-content"></div>
-    </div>
-
-    <!-- Course Notes section (both passwords) -->
-    <div id="notes-section" style="margin-top:20px;padding-top:16px;border-top:1px solid #e0d8c8;">
-      <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:16px;">
-        <h3 style="font-size:16px;color:#1a3a1a;margin:0;">Course Notes</h3>
-        <select id="notes-month" class="filter-select">
-          <option value="">-- Select Month --</option>
-          <option value="All">All Months</option>
-          <option>January</option><option>February</option><option>March</option>
-          <option>April</option><option>May</option><option>June</option>
-          <option>July</option><option>August</option><option>September</option>
-          <option>October</option><option>November</option><option>December</option>
-        </select>
-      </div>
-      <div id="notes-content"><div class="empty">Select a month to view course notes</div></div>
-    </div>
-
-    <div id="result-count"></div>
-    <div id="search-results"></div>
-    <div id="totals-bar"></div>
-  </div>
-  <div id="view-person" class="view">
-    <div style="font-size:13px;color:#666;margin-bottom:10px;text-transform:uppercase;letter-spacing:1px;">Select a Starter</div>
-    <div style="margin-bottom:20px;">
-      <select id="person-select" class="filter-select" style="font-size:15px;padding:10px 16px;min-width:220px;"><option value="">-- Choose a name --</option></select>
-      <span id="person-shift-count" style="margin-left:12px;font-size:13px;color:#666;"></span>
-    </div>
-    <div id="person-detail"><div class="empty">Select a name above to see their full schedule</div></div>
-  </div>
-  <div id="view-requests" class="view">
-    <div style="max-width:700px;">
-      <h2 style="font-size:18px;margin-bottom:4px;color:#1a3a1a;">Request Days Off</h2>
-      <p style="font-size:13px;color:#666;margin-bottom:20px;">Select your name and month, click days you cannot work, then Submit.</p>
-      <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:20px;">
-        <select id="req-name" class="filter-select" style="font-size:14px;"><option value="">-- Select your name --</option></select>
-        <select id="req-month" class="filter-select" style="font-size:14px;"><option value="">-- Select month --</option><option>January</option><option>February</option><option>March</option><option>April</option><option>May</option><option>June</option><option>July</option><option>August</option><option>September</option><option>October</option><option>November</option><option>December</option></select>
-        <button id="req-load" style="padding:9px 18px;background:#1a3a1a;color:#e8d8a0;border:none;border-radius:8px;cursor:pointer;font-family:Georgia,serif;font-size:14px;">Load Calendar</button>
-      </div>
-      <div id="req-calendar"></div>
-      <div id="req-status" style="margin-top:12px;font-size:13px;color:#1a6b3a;font-style:italic;"></div>
-    </div>
-  </div>
-  <div id="view-scheduler" class="view">
-    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:16px;">
-      <div><h2 style="font-size:18px;color:#1a3a1a;margin-bottom:4px;">Master Scheduler</h2><p style="font-size:13px;color:#666;">View and assign starters to shifts.</p></div>
-      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
-        <select id="sched-month" class="filter-select" style="font-size:14px;"><option value="">-- Select month --</option><option>January</option><option>February</option><option>March</option><option>April</option><option>May</option><option>June</option><option>July</option><option>August</option><option>September</option><option>October</option><option>November</option><option>December</option></select>
-        <button id="sched-load" style="padding:9px 18px;background:#1a4a8a;color:#fff;border:none;border-radius:8px;cursor:pointer;font-family:Georgia,serif;font-size:14px;">Load Month</button>
-        <button id="sched-save" style="padding:9px 18px;background:#1a3a1a;color:#e8d8a0;border:none;border-radius:8px;cursor:pointer;font-family:Georgia,serif;font-size:14px;">Save Schedule</button>
-        <button id="sched-requests" style="padding:9px 18px;background:#8b4a00;color:#fff;border:none;border-radius:8px;cursor:pointer;font-family:Georgia,serif;font-size:14px;">View All Requests</button>
-        <button id="sched-upload" style="padding:9px 18px;background:#1a6b3a;color:#fff;border:none;border-radius:8px;cursor:pointer;font-family:Georgia,serif;font-size:14px;font-weight:bold;">📤 Upload Schedule</button>
-        <button id="sched-names" style="padding:9px 18px;background:#5a3a7a;color:#fff;border:none;border-radius:8px;cursor:pointer;font-family:Georgia,serif;font-size:14px;font-weight:bold;">👥 Clean Up Names</button>
-      </div>
-    </div>
-    <div id="save-status" style="font-size:13px;color:#1a6b3a;margin-bottom:12px;"></div>
-    <!-- Sub-tabs -->
-    <div style="display:flex;gap:8px;margin-bottom:16px;border-bottom:2px solid #1a3a1a;padding-bottom:8px;">
-      <button id="subtab-cal" style="padding:7px 20px;border-radius:8px 8px 0 0;border:none;cursor:pointer;font-family:Georgia,serif;font-size:14px;background:#1a3a1a;color:#e8d8a0;font-weight:bold;">📅 Month View</button>
-      <button id="subtab-list" style="padding:7px 20px;border-radius:8px 8px 0 0;border:none;cursor:pointer;font-family:Georgia,serif;font-size:14px;background:#e0d8c8;color:#1a1a1a;">📋 Day List</button>
-    </div>
-    <div id="sched-cal-view" style="display:block;"></div>
-    <div id="sched-list-view" style="display:none;"></div>
-    <div id="sched-content" style="display:none;"><div class="empty">Select a month and click Load Month</div></div>
-  </div>
-</div>
-
-<!-- REQUESTS VIEW OVERLAY -->
-<div id="requests-overlay" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:#f4f1ea; z-index:1000; overflow-y:auto;">
-  <div style="max-width:1100px; margin:0 auto; padding:24px;">
-    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:20px; flex-wrap:wrap; gap:12px;">
-      <div>
-        <h1 id="req-view-title" style="font-size:22px; color:#1a3a1a; margin-bottom:4px;">Day-Off Requests</h1>
-        <div id="req-view-subtitle" style="font-size:13px; color:#666;"></div>
-      </div>
-      <div style="display:flex; gap:10px; align-items:center;">
-        <select id="req-view-month" style="padding:9px 12px; border-radius:8px; border:1.5px solid #c8b87a; font-size:14px; background:#fff; font-family:Georgia,serif; cursor:pointer;">
-          <option value="">-- Select month --</option>
-          <option>January</option><option>February</option><option>March</option>
-          <option>April</option><option>May</option><option>June</option>
-          <option>July</option><option>August</option><option>September</option>
-          <option>October</option><option>November</option><option>December</option>
-        </select>
-        <button id="req-print" style="padding:9px 18px; background:#1a3a1a; color:#e8d8a0; border:none; border-radius:8px; cursor:pointer; font-family:Georgia,serif; font-size:14px;">🖨️ Print</button>
-        <button id="excel-btn" style="padding:9px 18px; background:#1d6f42; color:#fff; border:none; border-radius:8px; cursor:pointer; font-family:Georgia,serif; font-size:14px; display:none;">📥 Download Excel</button>
-        <label id="upload-btn" style="padding:9px 18px; background:#1a4a8a; color:#fff; border:none; border-radius:8px; cursor:pointer; font-family:Georgia,serif; font-size:14px; display:none;">
-          📤 Upload Excel
-          <input type="file" id="upload-input" accept=".csv" style="display:none;">
-        </label>
-        <button id="req-back" style="padding:9px 18px; background:#c8b87a; color:#1a1a1a; border:none; border-radius:8px; cursor:pointer; font-family:Georgia,serif; font-size:14px; font-weight:bold;">← Back to Scheduler</button>
-      </div>
-    </div>
-    <!-- Sub-tabs for Calendar vs Matrix -->
-    <div style="display:flex;gap:8px;margin-bottom:16px;border-bottom:2px solid #1a3a1a;padding-bottom:8px;">
-      <button id="req-subtab-cal" style="padding:7px 20px;border-radius:8px 8px 0 0;border:none;cursor:pointer;font-family:Georgia,serif;font-size:14px;background:#1a3a1a;color:#e8d8a0;font-weight:bold;">📅 Calendar View</button>
-      <button id="req-subtab-matrix" style="padding:7px 20px;border-radius:8px 8px 0 0;border:none;cursor:pointer;font-family:Georgia,serif;font-size:14px;background:#e0d8c8;color:#1a1a1a;">📊 Matrix View</button>
-    </div>
-    <div id="upload-warning" style="display:none; background:#fff3cd; border:2px solid #c8a000; border-radius:8px; padding:12px 18px; margin-bottom:12px; font-size:13px; color:#856404;">
-      ⚠ <strong>WARNING:</strong> UPLOADING A FILE WILL COMPLETELY REPLACE ALL EXISTING SCHEDULE DATA FOR THE SELECTED MONTH. THIS ACTION CANNOT BE UNDONE. MAKE SURE YOUR FILE IS CORRECT BEFORE UPLOADING.
-    </div>
-    <div id="upload-status" style="display:none; background:#e8f5ed; border:1px solid #1a6b3a; border-radius:8px; padding:10px 16px; margin-bottom:12px; font-size:13px; color:#1a3a1a;"></div>
-    <div id="requests-view-content"></div>
-  </div>
-</div>
-
-<!-- UPLOAD SCHEDULE AND CLEAN UP NAMES OVERLAY (js/up-screen.js) -->
-<div id="upload-overlay">
-  <div class="up-page">
-    <div class="up-top">
-      <h1 id="up-title"></h1>
-      <button id="up-back" class="up-btn up-btn-gold">← Back to Scheduler</button>
-    </div>
-    <form id="up-form" class="up-card">
-      <div class="up-row">
-        <div style="flex:1 1 100%;">
-          <label class="up-label" for="up-password">Upload password</label>
-          <input type="password" id="up-password" class="up-input" autocomplete="off">
-        </div>
-      </div>
-      <div id="up-file-row" class="up-row">
-        <button type="button" id="up-choose" class="up-btn up-btn-blue">📤 Choose Excel File</button>
-        <input type="file" id="up-file" accept=".xlsx,.xlsm,.xls" style="display:none;">
-        <span id="up-file-name" class="up-file-name"></span>
-      </div>
-      <div id="up-show-row" class="up-row">
-        <button type="submit" id="up-show" class="up-btn"></button>
-        <span id="up-hint" class="up-hint"></span>
-      </div>
-    </form>
-    <div id="up-results"></div>
-  </div>
-  <div id="up-bar">
-    <div class="up-bar-inner">
-      <div class="up-bar-text">
-        <div id="up-message" role="status" aria-live="polite"></div>
-        <div id="up-sentence"></div>
-      </div>
-      <button id="up-publish" class="up-btn up-btn-publish"></button>
-    </div>
-  </div>
-</div>
+<dialog id="ask"></dialog>
 </body>
 </html>
