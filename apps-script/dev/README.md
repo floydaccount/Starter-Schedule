@@ -2,15 +2,18 @@
 
 Nothing in this folder is ever uploaded to the live script: `.claspignore` allows only the live files by name.
 
-## Two sets of tests
+## Three sets of tests
 
 | Command | What it covers |
 |---|---|
 | `node --test apps-script/dev/rules.test.js` | Reading the workbook, the schedule rules, the list of changes. Runs in Node in under a second. |
-| `node --test apps-script/dev/google.test.js` | Saving, undo, backups, passwords, locks, and the old actions compared with the live script. Runs on real Google Apps Script with a real Sheet, and takes a few minutes. |
+| `node --test apps-script/dev/names.test.js` | Clean Up Names: suggestions, things to check, and what a change does to each row. Runs in Node in under a second. |
+| `node --test apps-script/dev/google.test.js` | Saving, undo, backups, passwords, locks, and the old actions compared with the live script. Runs on real Google Apps Script with a real Sheet, and takes several minutes. |
 
 There is no imitation of Google's services here. Behaviour we would have guessed wrong, such as what
-`Utilities.unzip` does with a damaged file, is tested against Google itself.
+`Utilities.unzip` does with a damaged file, is tested against Google itself. One rule came from that: never write a
+date object back to the Sheet. When the Sheet and the script are in different time zones it moves by hours, which can
+turn a year stored as a date into the next year. `readTable` therefore never returns one.
 
 Tests that use the real workbooks skip themselves when `.claude/fixtures` is not on the computer.
 
