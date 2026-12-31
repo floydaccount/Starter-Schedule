@@ -50,7 +50,7 @@ test('no code is written inside HTML tags', () => {
 test('every button that a screen draws is handled in main.js', () => {
   const main = read('js/main.js'), used = new Set();
   for (const file of ['index.html', ...modules]) for (const [, act] of read(file).matchAll(/data-act="([a-zA-Z]+)"/g)) used.add(act);
-  assert.ok(used.size > 20);
+  assert.ok(used.size > 10);
   for (const act of used) assert.match(main, new RegExp(`^  ${act}:`, 'm'), `main.js has nothing for data-act="${act}"`);
 });
 

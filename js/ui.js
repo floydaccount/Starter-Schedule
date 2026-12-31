@@ -1,5 +1,5 @@
-// What every screen shares: where the person is, the shifts to show, and the scorecard drawings.
-import { COURSES, MONTHS, dateOf, dayOf, daysIn, inOrder, isReading, known, shiftHours } from './data.js';
+// What every screen shares: where the person is, the shifts to show, and the short pieces of text.
+import { COURSES, MONTHS, SLOTS, dateOf, dayOf, daysIn, inOrder, isReading, known, shiftHours } from './data.js';
 import { copy, isOpen } from './edit.js';
 import { esc } from './escape.js';
 
@@ -7,13 +7,10 @@ export const FIRST_YEAR=2026;
 export const DAYS=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
 export const ui={
   role:'', who:'', tab:'', year:0, month:'',
-  day:0,          // the day the month card points at
-  whole:false,    // phone: the whole month instead of one week
-  show:'',        // Schedule: '' everyone, '*' course notes only, or a name
-  picker:0,       // the year of the month chooser, 0 when closed
-  panel:null,     // the shift being fixed, or the list of changes
-  sort:'hours', opened:'',
-  offline:false, save:'', savedAt:0, clash:[]
+  day:0, jump:false,              // the day a phone opens the list at, until everything is read or the person scrolls
+  show:'',                        // Schedule: '' everyone, or a name
+  sort:{by:'total', down:true},   // Hours: 'name', a month or 'total'
+  offline:false, save:'', savedAt:0, savedMonth:'', clash:[]
 };
 
 export function now(){ const d=new Date(); return {year:d.getFullYear(), month:MONTHS[d.getMonth()], day:d.getDate()}; }
@@ -30,9 +27,16 @@ export function yearShifts(y){
 }
 export function monthShifts(y,m){ return isOpen(y,m)?copy.shifts:yearShifts(y).filter(e=>e.month===m); }
 export function notesOf(y,m,d){ return ((known('notes|'+y)||{value:[]}).value).filter(n=>n.month===m && (!d || Number(n.day)===d)); }
-export function askedOff(y,m){ return (known('requests|'+y+'|'+m)||{value:{}}).value; }
-export const offOn=(y,m,d)=>Object.keys(askedOff(y,m)).filter(n=>(askedOff(y,m)[n]||[]).includes(d)).sort();
+export const offOn=(y,m,d)=>{ const all=(known('requests|'+y+'|'+m)||{value:{}}).value; return Object.keys(all).filter(n=>(all[n]||[]).includes(d)).sort(); };
 export const names=()=>[...((known('roster')||{value:[]}).value)].sort();
+
+// The months to choose from: every one with a schedule and the next one, plus the one we are in and the one on screen
+export function monthList(){
+  const at=new Set(), t=now(), number=(y,m)=>y*12+MONTHS.indexOf(m);
+  for(let y=FIRST_YEAR;y<=t.year+1;y++) yearShifts(y).forEach(e=>{ if(MONTHS.includes(e.month)) at.add(number(y,e.month)); });
+  at.add(number(t.year,t.month)); at.add(Math.max(...at)+1); at.add(number(ui.year,ui.month));
+  return [...at].sort((a,b)=>a-b).map(i=>({year:Math.floor(i/12), month:MONTHS[i%12]}));
+}
 
 // {name: {month: {h, n}}}
 export function hoursMap(y){
@@ -41,13 +45,6 @@ export function hoursMap(y){
   return map;
 }
 export const hours=c=>c&&c.n?`${Math.round(c.h*10)/10}h (${c.n})`:'';
-
-// Days from today on when a course has nobody. One person on each course can be the whole plan, so fewer than four isn't a gap
-export function needing(y,m){
-  const list=monthShifts(y,m), out=[]; if(!list.length) return out;
-  for(let d=1;d<=daysIn(y,m);d++) if(!isPast(y,m,d) && COURSES.some(c=>!list.some(e=>e.course===c && dayOf(e)===d))) out.push(d);
-  return out;
-}
 
 // Shifts still to come for one person, across the turn of the year
 export function coming(who){
@@ -60,32 +57,31 @@ export function coming(who){
   return out.sort((a,b)=>dateOf(a.y,a.month,a.d)-dateOf(b.y,b.month,b.d) || inOrder(a,b));
 }
 
-// ---- drawings: a pencil ring around a day you work, a pencil square around a day you asked off ----
-export const ring=course=>`<svg class="ring ${course.toLowerCase()}" viewBox="0 0 48 48" aria-hidden="true"><path pathLength="100" d="M31 6C19 2 7 9 5 22c-2 12 7 21 20 21 11 0 19-8 18-20C42 12 34 5 21 7"/></svg>`;
-export const square=()=>'<svg class="ring square" viewBox="0 0 48 48" aria-hidden="true"><path pathLength="100" d="M7 8c11-2 23 0 34-1 1 11-1 23 0 34-12 1-23-1-34 0C6 30 8 19 7 6"/></svg>';
-export const flag='<svg class="flag" viewBox="0 0 16 20" aria-hidden="true"><path d="M3 19V2l11 4-11 5"/></svg>';
-
-// Marks: {rings: {day: course}, flags: [days], needs: [days], off: [days]}
-export function monthCard(y,m,marks,week){
-  const first=dateOf(y,m,1).getDay(), n=daysIn(y,m), at=Math.min(ui.day||1,n);
-  let from=1, to=n, blank=first;
-  if(week){ const s=at-dateOf(y,m,at).getDay(); from=Math.max(1,s); to=Math.min(n,s+6); blank=from-s; }
-  let h='<div class="card-grid">'+DAYS.map(d=>`<span class="dow" title="${d}">${d[0]}</span>`).join('')+'<span></span>'.repeat(blank);
-  for(let d=from;d<=to;d++){
-    const course=marks.rings&&marks.rings[d], needs=marks.needs&&marks.needs.includes(d), note=marks.flags&&marks.flags.includes(d);
-    h+=`<button class="date${isNow(y,m,d)?' today':''}${needs?' needs':''}${week&&d===at?' at':''}" data-act="jump" data-day="${d}" aria-label="${esc(short(y,m,d))}${course?', you work':''}${needs?', needs someone':''}${note?', course note':''}">`
-      +(course?ring(course):'')+(marks.off&&marks.off.includes(d)?square():'')+`<span>${d}</span>`+(note?flag:'')+'</button>';
-  }
-  return h+'</div>';
+// Course notes for one day. The same note for both courses is shown once
+const flag='<svg class="flag" viewBox="0 0 16 20" aria-hidden="true"><path d="M3 19V2l11 4-11 5"/></svg>';
+export function noteLines(list){
+  const by={}; list.forEach(n=>{ const text=String(n.note||'').trim(); if(text) (by[text]=by[text]||[]).push(n.course); });
+  return Object.keys(by).map(text=>{
+    const one=new Set(by[text]).size===1?by[text][0]:'', named=one && !text.toLowerCase().includes(one.toLowerCase());
+    return `<p class="note ${esc(one.toLowerCase())}">${flag}<span>${named?esc(one)+': ':''}${esc(text)}</span></p>`;
+  }).join('');
 }
 
-export function syncLine(){
-  const key='year|'+ui.year, k=known(key), when=k&&k.at?(new Date(k.at).toDateString()===new Date().toDateString()?clock(k.at):new Date(k.at).toLocaleDateString([], {month:'short', day:'numeric'})+' at '+clock(k.at)):'';
-  if(ui.offline) return `<p class="sync bad">No connection. ${k?'This is the schedule from '+esc(when||'earlier')+'.':"Can't reach the schedule."} <button class="link" data-act="retry">Try again</button></p>`;
-  if(isReading(key)) return `<p class="sync">${k?'This may be a little old. Checking for changes…':'Getting the schedule…'}</p>`;
-  return k?`<p class="sync">Up to date at ${esc(when)}</p>`:'';
+// Who works on one day: Links first, then Harbor, a line for each shift. "o" can hold who (stands out, the others fade),
+// changed (["4,Links,Early"]), edit (every line is a button) and ready (the buttons work)
+export function crew(list, y, m, d, o){
+  const anyone=monthShifts(y,m).length>0;
+  return '<div class="crew">'+COURSES.map(c=>`<div>`+SLOTS.map(s=>{
+    const here=list.filter(e=>e.course===c && e.slot===s), changed=(o.changed||[]).includes([d,c,s].join());
+    const line=(cls,inside,say)=>{
+      const all=`s ${c.toLowerCase()} ${cls}${changed?' changed':''}`;
+      return o.edit?`<button class="${all}" data-act="fix" data-day="${d}" data-course="${c}" data-slot="${s}" aria-label="${esc(short(y,m,d)+', '+c+' '+s+', '+say)}"${o.ready?'':' disabled'}>${inside}</button>`:`<p class="${all}"><span class="sr">${c} ${s}</span>${inside}</p>`;
+    };
+    if(here.length) return here.map(e=>line(o.who?(e.name===o.who?'me':'dim'):'',`<b>${esc(e.name)}</b><span>${esc(e.shift||'?')}</span>`,e.name+' '+e.shift)).join('');
+    // A course with nobody needs someone. An empty early or late one next to a filled one is normal, so nothing is said about it
+    return anyone && !isPast(y,m,d) && (changed || (s===SLOTS[0] && !list.some(e=>e.course===c)))?line('open','<b>Open</b>','open'):'';
+  }).join('')+'</div>').join('')+'</div>';
 }
 
-export const noteLine=n=>`<p class="note">${flag}<span><b class="${esc(n.course.toLowerCase())}">${esc(n.course)}:</b> ${esc(n.note)}</span></p>`;
-export const shiftText=e=>`<span class="sh"><span class="time">${esc(e.shift||'?')}</span> <b>${esc(e.name)}</b></span>`;
-export const inCourses=list=>COURSES.map(c=>[c, list.filter(e=>e.course===c).sort(inOrder)]);
+// What to say when there is nothing to show yet
+export function nothing(text){ return `<p class="empty">${ui.offline && !known('year|'+ui.year)?'':isReading('year|'+ui.year) && !known('year|'+ui.year)?'Getting the schedule…':esc(text)}</p>`; }

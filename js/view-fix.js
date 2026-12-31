@@ -1,42 +1,41 @@
-// Fixing one shift: who has it, who could take it, and what is not saved yet.
-import { MONTHS, SLOTS, dayOf } from './data.js';
+// Fixing one shift, and the list of what is not saved yet. Both are shown in the page's <dialog>.
+import { COURSES, SLOTS, dayOf } from './data.js';
 import { changeList, copy } from './edit.js';
 import { esc } from './escape.js';
-import { hours, hoursMap, names, offOn, short, square, ui, yearShifts } from './ui.js';
+import { hours, hoursMap, names, offOn, short, yearShifts } from './ui.js';
 
-export const inSlot=p=>copy.shifts.find(e=>dayOf(e)===p.day && e.course===p.course && e.slot===p.slot);
+const at=(day,course,slot)=>copy.shifts.find(e=>dayOf(e)===day && e.course===course && e.slot===slot);
+export const othersThatDay=(p,name)=>copy.shifts.filter(e=>e.name===name && dayOf(e)===p.day && !(e.course===p.course && e.slot===p.slot));
 const say=x=>x?x.name+' '+x.shift:'open';
 
-// The two times used most for this kind of shift, early one first
-export function usualTimes(p){
-  const n={}; yearShifts(copy.year).filter(e=>e.slot===p.slot && e.shift).forEach(e=>{ n[e.shift]=(n[e.shift]||0)+(e.course===p.course?1.1:1)*(e.month===copy.month?3:1); });
-  const all={}; yearShifts(copy.year).filter(e=>e.shift).forEach(e=>{ all[e.shift]=(all[e.shift]||0)+1; });
-  const most=o=>Object.keys(o).sort((a,b)=>o[b]-o[a]), top=most(n).slice(0,2);
-  return [...new Set((top.length?top:p.slot===SLOTS[0]?['7-3']:['9-6']).concat(most(all).slice(0,2)))].slice(0,3);
+// Every time used this year, the usual ones for this kind of shift first
+function usualTimes(p){
+  const n={}; yearShifts(copy.year).filter(e=>e.shift).forEach(e=>{ n[e.shift]=(n[e.shift]||0)+(e.slot===p.slot?1000:1)*(e.course===p.course?1.1:1)*(e.month===copy.month?3:1); });
+  const all=Object.keys(n).sort((a,b)=>n[b]-n[a]); return all.length?all:p.slot===SLOTS[0]?['7-3']:['9-6'];
 }
 
-export function fixPanel(){
-  const p=ui.panel, y=copy.year, m=copy.month, back=`<button class="back" data-act="closePanel">‹ Back to ${esc(m)}</button>`;
-  if(!copy.shifts) return back;
-  if(p.changes) return back+'<h2>Not saved yet</h2>'+(changeList().map(c=>`<div class="change"><p><b>${esc(short(y,m,c.day)+', '+c.course+' '+c.slot)}</b><br>${esc(say(c.was))} → <b>${esc(say(c.now))}</b></p><button class="btn plain" data-act="putBack" data-day="${c.day}" data-course="${c.course}" data-slot="${c.slot}">Put back</button></div>`).join('')||'<p class="quiet">Nothing is waiting. Everything is saved.</p>');
+// p: {day, course, slot}. Without a course it is the first empty shift of the day
+export function fixForm(p){
+  const y=copy.year, m=copy.month;
+  if(!p.course) COURSES.forEach(c=>SLOTS.forEach(s=>{ if(!p.course && !at(p.day,c,s)) Object.assign(p,{course:c, slot:s}); }));
+  const e=at(p.day,p.course,p.slot), map=hoursMap(y), c=n=>(map[n]||{})[m], off=offOn(y,m,p.day), times=usualTimes(p), time=e?e.shift:times[0];
+  const everyone=[...new Set(names().concat(copy.shifts.map(x=>x.name)))].sort(), left=new Set(everyone);
+  const group=(label,keep,extra)=>{
+    const list=everyone.filter(n=>left.has(n) && keep(n)); list.forEach(n=>left.delete(n)); if(extra===hours) list.sort((a,b)=>c(a).h-c(b).h || a.localeCompare(b));
+    return list.length?`<optgroup label="${esc(label)}">${list.map(n=>`<option value="${esc(n)}"${e && e.name===n?' selected':''}>${esc(n+(extra?', '+(extra===hours?hours(c(n)):extra(n)):''))}</option>`).join('')}</optgroup>`:'';
+  };
+  const asked=group('Asked for the day off',n=>off.includes(n)), busy=group('Working that day',n=>othersThatDay(p,n).length,n=>othersThatDay(p,n).map(x=>x.course+' '+x.slot).join(' and ')), free=group('Free, fewest hours first',n=>c(n),hours), none=group('Free, no hours in '+m,()=>true);
+  return `<form id="fix-form" data-day="${p.day}"><h2>${esc(short(y,m,p.day))}</h2>
+  <label>Shift <select id="fix-slot">${COURSES.map(k=>SLOTS.map(s=>`<option value="${k}|${s}"${k===p.course && s===p.slot?' selected':''}>${k} ${s}</option>`).join('')).join('')}</select></label>
+  <label>Starter <select id="fix-who"><option value="">Open, nobody yet</option>${free+none+asked+busy}<option id="fix-someone" value="">Someone not listed…</option></select></label>
+  <label id="fix-new-row" hidden>Name <input id="fix-new" autocomplete="off"></label>
+  <label id="fix-both-row" class="tick" hidden><input type="checkbox" id="fix-both"> <span id="fix-both-say"></span></label>
+  <label id="fix-time-row">Time <select id="fix-time">${[...new Set([time].concat(times))].filter(Boolean).map(t=>`<option value="${esc(t)}"${t===time?' selected':''}>${esc(t)}</option>`).join('')}<option id="fix-another" value="">Another time…</option></select></label>
+  <label id="fix-other-row" hidden>Such as 10-6 <input id="fix-other" autocomplete="off"></label>
+  <p id="fix-say" role="alert"></p><div class="buttons"><button class="btn">Done</button><button type="button" class="btn plain" data-act="closeAsk">Cancel</button></div></form>`;
+}
 
-  const e=inSlot(p), was=changeList().find(c=>c.day===p.day && c.course===p.course && c.slot===p.slot), times=usualTimes(p), time=e?e.shift:p.time||times[0];
-  const map=hoursMap(y), busy=copy.shifts.filter(x=>dayOf(x)===p.day), off=offOn(y,m,p.day), i=MONTHS.indexOf(m);
-  const c=n=>(map[n]||{})[m], h=n=>c(n)?c(n).h:0;
-  const beside=n=>[p.day-1,p.day+1].filter(d=>copy.shifts.some(x=>x.name===n && dayOf(x)===d)).map(d=>short(y,MONTHS[i],d).slice(0,3)).join(' and ');
-  const person=(n,extra,cls)=>`<button class="person${e&&e.name===n?' on':''} ${cls||''}" data-act="give" data-name="${esc(n)}"><span class="mark">${e&&e.name===n?'✓':cls==='asked'?square():''}</span><b>${esc(n)}</b><span>${hours(c(n))||'0h (0)'}</span><small>${esc(extra)}</small></button>`;
-  const everyone=[...new Set(names().concat(copy.shifts.map(x=>x.name)))], working=n=>busy.filter(x=>x.name===n && x!==e);
-  const idle=everyone.filter(n=>!working(n).length && !off.includes(n) && !(e && e.name===n)), free=idle.filter(c).sort((a,b)=>h(a)-h(b)||a.localeCompare(b)), none=idle.filter(n=>!c(n));
-  const taken=everyone.filter(n=>working(n).length && !(e && e.name===n)), asked=off.filter(n=>!working(n).length && !(e && e.name===n));
-  const ask=p.both?`<div class="ask-in"><p><b>${esc(p.both)} already has ${esc(working(p.both).map(x=>x.course+' '+x.slot).join(' and '))} that day.</b></p><button class="btn" data-act="moveHere">Move ${esc(p.both)} here</button><button class="btn plain" data-act="giveBoth">Give ${esc(p.both)} both</button></div>`:'';
-  return back+`<h2>${esc(short(y,m,p.day))}, <span class="${p.course.toLowerCase()}">${esc(p.course+' '+p.slot)}</span></h2>
-  <p class="now">Now: <b>${esc(say(e))}</b>${was?', was '+esc(say(was.was)):''}</p>
-  <p class="label">Time</p><div class="times">${[...new Set(times.concat(time))].map(t=>`<button class="chip${t===time?' on':''}" data-act="time" data-time="${esc(t)}">${esc(t)}</button>`).join('')}<button class="chip" data-act="otherTime">Other</button></div>`
-  +(p.other?`<div class="add"><input id="other-time" placeholder="such as 10-6" aria-label="Other time"><button class="btn" data-act="setOther">Use this time</button></div>`:'')
-  +ask+`<p class="label">Who takes it?</p>${e?person(e.name,off.includes(e.name)?'asked for this day off':'','now'):''}<h3>Free that day, fewest hours first</h3>${free.map(n=>person(n, beside(n)&&'works '+beside(n))).join('')||'<p class="quiet">Nobody</p>'}`
-  +(asked.length?`<h3>Asked for this day off</h3>${asked.map(n=>person(n,'','asked')).join('')}`:'')
-  +(taken.length?`<h3>Already working that day</h3>${taken.map(n=>person(n,working(n).map(x=>x.course+' '+x.slot).join(', '))).join('')}`:'')
-  +(none.length?`<h3>Free, no shifts in ${esc(m)}</h3>${none.map(n=>person(n,'')).join('')}`:'')
-  +`<div class="more">${e?'<button class="btn plain" data-act="leaveOpen">Leave this shift open</button>':''}<button class="btn plain" data-act="addNew">Add someone not listed</button></div>`
-  +(p.adding?`<div class="add"><input id="new-name" placeholder="Name" aria-label="Name"><button class="btn" data-act="addName">Add</button></div>${p.near?`<div class="ask-in"><p><b>Is this one of them?</b></p>${p.near.map(n=>`<button class="btn plain" data-act="give" data-name="${esc(n)}">${esc(n)}</button>`).join('')}<button class="btn plain" data-act="reallyNew">No, a new person</button></div>`:''}`:'');
+export function changesForm(){
+  const y=copy.year, m=copy.month;
+  return '<h2>Not saved yet</h2>'+(changeList().map(c=>`<div class="change"><p><b>${esc(short(y,m,c.day)+', '+c.course+' '+c.slot)}</b><br>${esc(say(c.was))} → <b>${esc(say(c.now))}</b></p><button class="btn plain" data-act="putBack" data-day="${c.day}" data-course="${c.course}" data-slot="${c.slot}">Put back</button></div>`).join('')||'<p>Nothing is waiting.</p>')+'<div class="buttons"><button class="btn" data-act="closeAsk">Close</button></div>';
 }
