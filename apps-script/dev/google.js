@@ -65,11 +65,14 @@ async function push() {
   clasp('update-deployment', deploymentId, '-d', 'test');
   fs.rmSync(folder, {recursive: true});
 
-  // For a while after a push, Google answers some requests from the old copy.
+  // For a while after a push, Google answers some requests from the old copy, even after a few new answers.
+  // So wait for five good rounds in a row.
   const giveUp = Date.now() + 90000;
+  let good = 0;
   while (true) {
     const answers = await Promise.all(Array.from({length: 6}, () => hook('version').catch(() => null)));
-    if (answers.every(answer => answer === version)) return;
+    good = answers.every(answer => answer === version) ? good + 1 : 0;
+    if (good === 5) return;
     if (Date.now() > giveUp) throw new Error('Google is still serving the old copy. Wait a minute before testing.');
   }
 }
