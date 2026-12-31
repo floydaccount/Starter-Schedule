@@ -3040,11 +3040,14 @@ function upStop(kind,text){
   upRender();
 }
 
-// The script said no. "outcome" says in words what that means for the website.
-function upRefused(data,outcome){
+// The script's reason in plain words, then what it means for the website unless the reason already says so
+function upReason(data,outcome){
   var text=(data.code && data.message) ? data.message : 'Something went wrong on the website. Please try again, and ask for help if it keeps happening.';
-  if(!/nothing (was|has been|on the website)/i.test(text)) text+=' '+outcome;
-  var badPassword=data.code==='BAD_PASSWORD', pw=upById('up-password');
+  return /nothing (was|has been|on the website)/i.test(text) ? text : text+' '+outcome;
+}
+
+function upRefused(data,outcome){
+  var text=upReason(data,outcome), badPassword=data.code==='BAD_PASSWORD', pw=upById('up-password');
   if(badPassword){ pw.value=''; UP.askPassword=true; }
   upStop('error',text);
   if(badPassword) pw.focus();
@@ -3137,9 +3140,9 @@ function upPublish(){
   upStart('Publishing '+upTitle(p)+'… Please keep this page open.',true);
   upPost(upFileRequest('publishUpload',p.tab)).then(function(data){
     if(data.status==='success') upPublished(data.saved,data.notesSaved,data.replaced,'');
-    else if(data.code==='INVALID') upPreview(p.tab,(data.message||'')+' Nothing was saved.');
+    else if(data.code==='INVALID') upPreview(p.tab,upReason(data,'Nothing was saved.'));
     else if(UP_NOT_SAVED.indexOf(data.code)>=0) upRefused(data,'Nothing was saved.');
-    else upCheckPublished((data.code && data.message) || 'Something went wrong on the website.',UP_CHECK_NOW);
+    else upCheckPublished('Something went wrong on the website.',UP_CHECK_NOW);
   },function(){ upCheckPublished('The connection dropped.',UP_CHECK_WAITS); });
 }
 
@@ -3150,7 +3153,7 @@ function upUndo(){
   upPost({action:'undoUpload', month:p.month, year:p.year}).then(function(data){
     if(data.status==='success') upUndone(data.restored,data.notesRestored);
     else if(UP_NOT_SAVED.indexOf(data.code)>=0) upRefused(data,'Nothing was changed. The website still has the '+title+' from your file.');
-    else upCheckUndone((data.code && data.message) || 'Something went wrong on the website.',UP_CHECK_NOW);
+    else upCheckUndone('Something went wrong on the website.',UP_CHECK_NOW);
   },function(){ upCheckUndone('The connection dropped.',UP_CHECK_WAITS); });
 }
 
@@ -3165,7 +3168,7 @@ function upPublished(saved,notesSaved,replaced,note){
 
 function upUndone(shifts,notes){
   UP.done={undone:true, title:upTitle(UP.preview), heading:'Undone. '+upTitle(UP.preview)+' is back to how it was',
-    lines:[shifts?'The website has the earlier version again: '+upCount(shifts,'shift')+' and '+upCount(notes,'course note')+'.'
+    lines:[shifts || notes?'The website has the earlier version again: '+upCount(shifts,'shift')+' and '+upCount(notes,'course note')+'.'
       :'There is nothing on the website for that month, the same as before.']};
   upFinished();
 }
@@ -3294,7 +3297,7 @@ function upBar(p,done){
       ready=true;
       text=p.currentCount
         ? 'This replaces '+upTitle(p)+' ('+upCount(p.currentCount,'shift')+' now, '+p.newCount+' in your file).'
-        : 'This puts '+upTitle(p)+' on the website ('+upCount(p.newCount,'shift')+'). Nothing is there for that month yet.';
+        : 'This puts '+upTitle(p)+' on the website ('+upCount(p.newCount,'shift')+'). No shifts are there for that month yet.';
     }
   }
   sentence.textContent=UP.busy?'':text;
@@ -3383,8 +3386,8 @@ function upProblemCard(p){
 }
 
 function upChangesCard(p){
-  if(!p.currentCount) return null;
   var list=p.changes||[], card=upEl('div','up-card');
+  if(!p.currentCount && !list.length) return null;
   card.appendChild(upEl('h3','','What will change'));
   if(!list.length) card.appendChild(upEl('p','','Nothing. Your file matches what the website has now.'));
   else if(list.length<=10) card.appendChild(upList(list));
