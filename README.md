@@ -47,7 +47,6 @@ flowchart LR
 | `tests/` | Quick checks on the website's files |
 | `apps-script/` | The Google Apps Script code |
 | `apps-script/dev/` | Tests for the script, and how to run them on a separate Google test project |
-| `test.html`, `pwtest.html`, `2026_Starter_Schedule.html` | Older copies and test pages. The site doesn't use them |
 
 ## Working on it
 
