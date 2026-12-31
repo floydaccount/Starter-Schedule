@@ -1,6 +1,7 @@
 // All requests: Matrix View and its assignment panel.
 import { aShift, aSlot, checkConsecutiveWarning } from './assignments.js';
 import { MDAYS } from './dates.js';
+import { esc } from './escape.js';
 import { buildSummaryTable } from './requests-calendar.js';
 import { state } from './state.js';
 
@@ -52,7 +53,7 @@ export function renderMatrixContent(month, requests){
     th.title = n;
     th.style.fontSize = '10px';
     if(!hasResp) th.style.color = '#c8a000';
-    th.innerHTML = abbr + (hasResp ? '' : '<br>⚠');
+    th.innerHTML = esc(abbr) + (hasResp ? '' : '<br>⚠');
     headerRow.appendChild(th);
   });
   thead.appendChild(headerRow);

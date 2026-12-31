@@ -1,4 +1,5 @@
 // Schedule tab: the list of shifts for the chosen starter, month and course.
+import { esc } from './escape.js';
 import { readSchedule } from './schedule-data.js';
 import { buildTable, buildTotals } from './schedule-table.js';
 import { state } from './state.js';
@@ -21,7 +22,7 @@ export function renderSearch(){
     if(myToken !== searchToken) return; // a newer search replaced this one
     if(!all.length){ show('0 assignments found','<div class="empty">No schedule loaded yet for '+title+'.</div>',''); return; }
     var rows=all.filter(function(e){return(q===''||e.name===q)&&(c==='All'||e.course===c);});
-    show(rows.length+' assignment'+(rows.length!==1?'s':'')+' found'+(q?' <span class="search-badge">'+q+'</span>':''),
+    show(rows.length+' assignment'+(rows.length!==1?'s':'')+' found'+(q?' <span class="search-badge">'+esc(q)+'</span>':''),
       rows.length?buildTable(rows,true):'<div class="empty">No assignments found</div>', buildTotals(rows));
   }).catch(function(){
     if(myToken === searchToken) show('','<div class="empty">Error loading the '+title+' schedule. Please try again.</div>','');

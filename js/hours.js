@@ -1,4 +1,5 @@
 // Schedule tab: Hours by Starter.
+import { esc } from './escape.js';
 import { readSchedule } from './schedule-data.js';
 import { shiftHours } from './schedule-table.js';
 import { state } from './state.js';
@@ -109,7 +110,7 @@ function buildHoursTable(allRows, selectedMonth, selectedStarter, monthsToLoad, 
     var bg = rowNum%2===0?'#faf8f3':'#fff';
     var total = 0;
     html += '<tr style="background:'+bg+';">';
-    html += '<td style="padding:7px 12px;border:1px solid #e0d8c8;font-weight:bold;">'+n+'</td>';
+    html += '<td style="padding:7px 12px;border:1px solid #e0d8c8;font-weight:bold;">'+esc(n)+'</td>';
     monthsToLoad.forEach(function(m){
       var hrs = (hoursMap[n] && hoursMap[n][m]) || 0;
       total += hrs;
