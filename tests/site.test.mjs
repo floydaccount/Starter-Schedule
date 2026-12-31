@@ -52,3 +52,50 @@ test('every control that main.js connects is on the page', () => {
   assert.ok(ids.length > 20);
   for (const id of ids) assert.ok(page.includes(`id="${id}"`), `no element with the id ${id}`);
 });
+
+// Runs js/config.js as if the page had this address. Gives the backend it chose, or stops with what the page then shows.
+let runs = 0;
+async function backendFor(address) {
+  globalThis.location = new URL(address);
+  globalThis.document = { body: { innerHTML: '' } };
+  try {
+    const config = await import('data:text/javascript,' + encodeURIComponent(read('js/config.js') + `// ${++runs}`));
+    return { url: config.BACKEND_URL };
+  } catch (error) {
+    return { stopped: document.body.innerHTML || String(error) };
+  }
+}
+const live = /LIVE_URL = '([^']+)'/.exec(read('js/config.js'))[1];
+const testProject = 'https://script.google.com/macros/s/AKfy-test_123/exec';
+
+test('on localhost, ?backend= can be a localhost address or a Google script', async () => {
+  for (const page of ['http://localhost:8788/Starter-Schedule/', 'http://127.0.0.1:8788/']) {
+    for (const backend of [testProject, 'http://localhost:8787/', 'http://127.0.0.1:8787/exec']) {
+      assert.deepEqual(await backendFor(`${page}?backend=${backend}`), { url: backend });
+      assert.deepEqual(await backendFor(`${page}?backend=${encodeURIComponent(backend)}`), { url: backend });
+    }
+    assert.deepEqual(await backendFor(page), { url: live });
+  }
+});
+
+test('on localhost, any other ?backend= stops the page and never means the live script', async () => {
+  const refused = ['', 'test', 'script.google.com/macros/s/AKfy-test_123/exec', 'http://script.google.com/macros/s/AKfy-test_123/exec',
+    'https://script.google.com/macros/s/AKfy-test_123/dev', 'https://script.google.com/macros/s//exec', testProject + '/more', testProject + '?a=b',
+    'https://script.google.com.example.com/macros/s/AKfy-test_123/exec', 'https://example.com/' + testProject, 'http://localhost@example.com/exec'];
+  for (const backend of refused) {
+    const result = await backendFor('http://localhost:8788/?backend=' + encodeURIComponent(backend));
+    assert.match(result.stopped || '', /This page has stopped, and nothing was sent/, `"${backend}" gave ${JSON.stringify(result)}`);
+  }
+});
+
+test('away from localhost, ?backend= is ignored', async () => {
+  for (const page of ['https://example.github.io/Starter-Schedule/', 'https://localhost.example.com/']) {
+    for (const backend of [testProject, 'http://localhost:8787/', 'test']) {
+      assert.deepEqual(await backendFor(`${page}?backend=${encodeURIComponent(backend)}`), { url: live });
+    }
+  }
+});
+
+test('config.js is the only file that names a script address', () => {
+  for (const file of ['index.html', ...modules]) if (file !== 'js/config.js') assert.doesNotMatch(read(file), /script\.google\.com/, file);
+});
