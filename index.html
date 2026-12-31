@@ -4,7 +4,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>2026 Starter Schedule</title>
+<title>Starter Schedule</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0;}
 body{font-family:Georgia,serif;background:#f4f1ea;color:#1a1a1a;min-height:100vh;}
@@ -141,9 +141,9 @@ tr{border-bottom:1px solid #f0ece0;}
 <div id="header">
   <span style="font-size:28px;">&#9971;</span>
   <div id="header-titles">
-    <h1>2026 Starter Schedule</h1>
+    <h1><span id="year-title">2026</span> Starter Schedule</h1>
     <p>Links &amp; Harbor Courses</p>
-    <div id="coverage-badge">Jan-Jun static · Jul+ from scheduler</div>
+    <div id="coverage-badge">Year: <select id="year-select" onchange="changeYear(this.value)" style="font-family:Georgia,serif;font-size:13px;padding:2px 6px;border-radius:6px;border:1px solid #c8b87a;"></select></div>
   </div>
   <div id="tab-bar">
     <button class="tab-btn active" id="tab-search" onclick="switchView('search')">Schedule</button>
@@ -287,6 +287,39 @@ var MONTHS=['January','February','March','April','May','June'];
 var MDAYS={January:31,February:28,March:31,April:30,May:31,June:30,July:31,August:31,September:30,October:31,November:30,December:31};
 var DNAMES=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
 var MSTART={January:4,February:0,March:0,April:3,May:5,June:1,July:3,August:6,September:2,October:4,November:0,December:2};
+// ---- Year support ----
+// Jan-Jun 2026 are built into this page (RAW_DATA). Every other month/year comes from the Google Sheet.
+var STATIC_YEAR=2026, FIRST_YEAR=2026;
+var SEL_YEAR=new Date().getFullYear(); if(SEL_YEAR<FIRST_YEAR) SEL_YEAR=FIRST_YEAR;
+function selYear(){ return SEL_YEAR; }
+function isStaticMonth(m){ return SEL_YEAR===STATIC_YEAR && ['January','February','March','April','May','June'].indexOf(m)>=0; }
+function setYearTables(y){
+  var mn=['January','February','March','April','May','June','July','August','September','October','November','December'];
+  mn.forEach(function(m,i){ MDAYS[m]=new Date(y,i+1,0).getDate(); MSTART[m]=new Date(y,i,1).getDay(); });
+}
+setYearTables(SEL_YEAR);
+function initYearSelect(){
+  var sel=document.getElementById('year-select'); if(!sel) return;
+  var last=Math.max(new Date().getFullYear()+1, SEL_YEAR);
+  sel.innerHTML='';
+  for(var y=FIRST_YEAR;y<=last;y++){ var o=document.createElement('option'); o.value=y; o.textContent=y; if(y===SEL_YEAR) o.selected=true; sel.appendChild(o); }
+  document.getElementById('year-title').textContent=SEL_YEAR;
+}
+function changeYear(y){
+  SEL_YEAR=parseInt(y,10)||FIRST_YEAR;
+  setYearTables(SEL_YEAR);
+  document.getElementById('year-title').textContent=SEL_YEAR;
+  sheetsScheduleCache={}; requestsCache={}; schedAssignments={}; schedRequests={};
+  // Make the admin reload the Scheduler for the new year before saving anything
+  var sc=document.getElementById('sched-content'); if(sc){ sc.style.display='none'; }
+  var cv=document.getElementById('sched-cal-view'); if(cv) cv.innerHTML='<div class="empty">Year changed - click Load Month</div>';
+  var lv=document.getElementById('sched-list-view'); if(lv) lv.innerHTML='';
+  renderSearch();
+  if(document.getElementById('notes-month') && document.getElementById('notes-month').value) renderCourseNotes();
+  if(document.getElementById('hours-month') && document.getElementById('hours-month').value) renderHours();
+  if(document.getElementById('req-view-month') && document.getElementById('req-view-month').value) renderRequestsView();
+  var pd=document.getElementById('person-select'); if(pd && pd.value) selectPerson(pd.value);
+}
 const RAW_DATA = [
   // January 2026
   { day: "Thursday", date: "Jan 1", month: "January", course: "Links", name: "Adam", shift: "7-4" },
@@ -959,15 +992,15 @@ function shiftHours(shift){
 var sheetsScheduleCache = {};
 
 function getScheduleForMonth(month, callback){
-  var STATIC = ['January','February','March','April','May','June'];
-  if(STATIC.indexOf(month) >= 0){
+  if(isStaticMonth(month)){
     // Use RAW_DATA
     var rows = RAW_DATA.filter(function(e){ return e.month === month; });
     callback(rows);
   } else {
     // Check cache first - only use if has data
-    if(sheetsScheduleCache[month] && sheetsScheduleCache[month].length > 0){
-      callback(sheetsScheduleCache[month]);
+    var cacheKey = month+'|'+SEL_YEAR;
+    if(sheetsScheduleCache[cacheKey] && sheetsScheduleCache[cacheKey].length > 0){
+      callback(sheetsScheduleCache[cacheKey]);
       return;
     }
     apiRead({action:'getSchedule', month:month}).then(function(data){
@@ -977,14 +1010,14 @@ function getScheduleForMonth(month, callback){
         var dh = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
         rows = data.entries.map(function(e){
           var dayNum = parseInt(e.date.split(' ')[1]);
-          var dt = new Date(2026, monthIdx, dayNum);
+          var dt = new Date(SEL_YEAR, monthIdx, dayNum);
           // Strip S: prefix from shift if present
           var shift = String(e.shift || '');
           if(shift.indexOf('S:') === 0) shift = shift.substring(2);
           return {date:e.date, day:dh[dt.getDay()], month:month, course:e.course, name:e.name, shift:shift};
         });
       }
-      sheetsScheduleCache[month] = rows;
+      sheetsScheduleCache[cacheKey] = rows;
       callback(rows);
     }).catch(function(){ callback([]); });
   }
@@ -1196,13 +1229,13 @@ function buildNotesTable(month, notes){
   notes.forEach(function(n, i){
     var m = String(n.month);
     var monthIdx = MONTHS.indexOf(m);
-    var dt = new Date(2026, monthIdx >= 0 ? monthIdx : 0, Number(n.day));
+    var dt = new Date(SEL_YEAR, monthIdx >= 0 ? monthIdx : 0, Number(n.day));
     var dayName = dh[dt.getDay()];
     var bg = i%2===0?'#fff':'#faf8f3';
 
     // Month group header row for All Months view
     if(month === 'All' && m !== lastMonth){
-      html += '<tr><td colspan="4" style="background:#e8f5ed;color:#1a3a1a;font-weight:bold;padding:8px 14px;border:1px solid #c8dfc8;font-size:14px;">'+m+' 2026</td></tr>';
+      html += '<tr><td colspan="4" style="background:#e8f5ed;color:#1a3a1a;font-weight:bold;padding:8px 14px;border:1px solid #c8dfc8;font-size:14px;">'+m+' '+SEL_YEAR+'</td></tr>';
       lastMonth = m;
     }
 
@@ -1232,6 +1265,7 @@ function initApp(){
   var extraNames=['Andrew L','Geno','Greg','John F','Nick'];
   extraNames.forEach(function(n){ if(!seen[n]){seen[n]=true;names.push(n);} });
   allNames=names.sort();
+  initYearSelect();
   var ss=document.getElementById('search-input'),ps=document.getElementById('person-select'),rs=document.getElementById('req-name');
   for(var i=0;i<allNames.length;i++){
     var n=allNames[i];
@@ -1300,6 +1334,7 @@ function apiCall(params){
   return new Promise(function(resolve, reject){
     var cbName = 'cb_' + Date.now() + '_' + Math.floor(Math.random()*100000);
     var url = DIRECT_URL + '?callback=' + encodeURIComponent(cbName);
+    if(params && ('month' in params) && !('year' in params)) params.year = SEL_YEAR;
     for(var k in params) url += '&' + encodeURIComponent(k) + '=' + encodeURIComponent(String(params[k]));
     var script = document.createElement('script');
     var timer = setTimeout(function(){ cleanup(); reject(new Error('timeout')); }, 55000);
@@ -1329,11 +1364,13 @@ function renderSearch(){
   var c=document.getElementById('course-filter').value;
 
   // Future months - pull from Google Sheets via Cloudflare Worker
-  if(m!=='All' && STATIC_MONTHS.indexOf(m)<0){
+  var myToken = (window._searchToken = (window._searchToken||0) + 1);
+  if(m!=='All' && !isStaticMonth(m)){
     document.getElementById('result-count').innerHTML='Loading...';
     document.getElementById('search-results').innerHTML='';
     document.getElementById('totals-bar').innerHTML='';
     apiRead({action:'getSchedule',month:m}).then(function(data){
+      if(myToken !== window._searchToken) return; // a newer search replaced this one
       if(data.status==='success'&&data.entries.length>0){
         var monthIdx=['January','February','March','April','May','June','July','August','September','October','November','December'].indexOf(m);
         var rows=data.entries.map(function(e){
@@ -1350,7 +1387,7 @@ function renderSearch(){
           if(shiftStr && shiftStr.indexOf('T') > 0) shiftStr = '';
           // Get day name from date
           var dayNum = parseInt(dateStr.split(' ')[1]);
-          var dt = new Date(2026, monthIdx, dayNum);
+          var dt = new Date(SEL_YEAR, monthIdx, dayNum);
           var dayName = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'][dt.getDay()];
           return {date:dateStr, day:dayName, month:m, course:e.course, name:e.name, shift:shiftStr};
         }).filter(function(e){return(q===''||e.name===q)&&(c==='All'||e.course===c);});
@@ -1369,7 +1406,7 @@ function renderSearch(){
         document.getElementById('totals-bar').innerHTML=buildTotals(rows);
       } else {
         document.getElementById('result-count').innerHTML='0 assignments found';
-        document.getElementById('search-results').innerHTML='<div class="empty">No schedule built yet for '+m+'. The '+m+' schedule in the Scheduler tab first.</div>';
+        document.getElementById('search-results').innerHTML='<div class="empty">No schedule loaded yet for '+m+' '+SEL_YEAR+'.</div>';
         document.getElementById('totals-bar').innerHTML='';
       }
     }).catch(function(){
@@ -1380,7 +1417,7 @@ function renderSearch(){
   }
 
   // Jan-Jun static data
-  var staticRows=RAW_DATA.filter(function(e){return(q===''||e.name===q)&&(m==='All'||e.month===m)&&(c==='All'||e.course===c);});
+  var staticRows=(SEL_YEAR===STATIC_YEAR)?RAW_DATA.filter(function(e){return(q===''||e.name===q)&&(m==='All'||e.month===m)&&(c==='All'||e.course===c);}):[];
 
   if(m !== 'All'){
     // Single static month
@@ -1393,13 +1430,14 @@ function renderSearch(){
 
   // All Months - combine static data with Google Sheets months
   document.getElementById('result-count').innerHTML='Loading...';
-  var sheetMonths = ['July','August','September','October','November','December'];
+  var sheetMonths = (SEL_YEAR===STATIC_YEAR) ? ['July','August','September','October','November','December'] : ['January','February','March','April','May','June','July','August','September','October','November','December'];
   var allRows = staticRows.slice();
   var loaded = 0;
   var monthIdx = ['January','February','March','April','May','June','July','August','September','October','November','December'];
   var dh = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
 
   function finishAllMonths(){
+    if(myToken !== window._searchToken) return;
     var filtered = allRows.filter(function(e){return(q===''||e.name===q)&&(c==='All'||e.course===c);});
     filtered.sort(function(a,b){
       var mi = monthIdx.indexOf(a.month) - monthIdx.indexOf(b.month);
@@ -1420,7 +1458,7 @@ function renderSearch(){
         var mIdx = monthIdx.indexOf(mon);
         data.entries.forEach(function(e){
           var dayNum = parseInt(e.date.split(' ')[1]);
-          var dt = new Date(2026, mIdx, dayNum);
+          var dt = new Date(SEL_YEAR, mIdx, dayNum);
           var shift = String(e.shift||'');
           if(shift.indexOf('S:')===0) shift = shift.substring(2);
           allRows.push({date:e.date, day:dh[dt.getDay()], month:mon, course:e.course, name:e.name, shift:shift});
@@ -1435,7 +1473,7 @@ function renderSearch(){
 function selectPerson(name){
   var d=document.getElementById('person-detail'),c=document.getElementById('person-shift-count');
   if(!name){d.innerHTML='<div class="empty">Select a name above</div>';c.textContent='';return;}
-  var rows=RAW_DATA.filter(function(e){return e.name===name;});
+  var rows=(SEL_YEAR===STATIC_YEAR)?RAW_DATA.filter(function(e){return e.name===name;}):[];
   rows.sort(function(a,b){var mi=MONTHS.indexOf(a.month)-MONTHS.indexOf(b.month);if(mi!==0)return mi;return parseInt(a.date.split(' ')[1])-parseInt(b.date.split(' ')[1]);});
   c.textContent=rows.length+' shift'+(rows.length!==1?'s':'')+' scheduled';
   d.innerHTML='<div id="person-name">'+name+'</div>'+buildTable(rows,false)+'<div class="totals-bar">'+buildTotals(rows)+'</div>';
@@ -1498,7 +1536,7 @@ function renderCalUI(name, month) {
   // Day cells
   for (var d = 1; d <= totalDays; d++) {
     var isOff = offDays.indexOf(d) >= 0;
-    var dt = new Date(2026, monthIdx, d);
+    var dt = new Date(SEL_YEAR, monthIdx, d);
     var cell = document.createElement('div');
     cell.className = 'cal-day' + (isOff ? ' unavailable' : '');
     cell.innerHTML = '<div class="day-num">' + d + '</div><div class="day-name">' + DNAMES[dt.getDay()] + '</div>';
@@ -1513,7 +1551,7 @@ function renderCalUI(name, month) {
   if (offDays.length > 0) {
     var sorted = offDays.slice().sort(function(a,b){return a-b;});
     var list = sorted.map(function(d){
-      var dt = new Date(2026, monthIdx, d);
+      var dt = new Date(SEL_YEAR, monthIdx, d);
       return DNAMES[dt.getDay()] + ' ' + month.substring(0,3) + ' ' + d;
     }).join(', ');
     var summary = document.createElement('div');
@@ -1668,7 +1706,7 @@ function renderCalendarView(month){
 
   // Day cells
   for(var d=1;d<=totalDays;d++){
-    var dt = new Date(2026, monthIdx, d);
+    var dt = new Date(SEL_YEAR, monthIdx, d);
     var dateStr = month.substring(0,3)+' '+d;
     var dayName = dayHeaders[dt.getDay()];
 
@@ -1801,7 +1839,7 @@ function openDayPanel(month, d, dateStr, dayName){
           // Check consecutive days warning
           if(selectedName) checkConsecutiveWarning(m,day,selectedName);
           renderCalendarView(m);
-          var dn=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][new Date(2026,Object.keys(MDAYS).indexOf(m),day).getDay()];
+          var dn=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][new Date(SEL_YEAR,Object.keys(MDAYS).indexOf(m),day).getDay()];
           openDayPanel(m,day,ds,dn);
         });
       })(month,dateStr,course,slot,d);
@@ -1851,7 +1889,7 @@ function renderSchedUI(month){
   var container=document.getElementById('sched-list-view'),totalDays=MDAYS[month]||30,monthIdx=Object.keys(MDAYS).indexOf(month),html='',filled=0,total=0;
   var courses=['Links','Harbor'],slots=['Early','Late'];
   for(var d=1;d<=totalDays;d++){
-    var dt=new Date(2026,monthIdx,d),dayName=DNAMES[dt.getDay()],dateStr=month.substring(0,3)+' '+d;
+    var dt=new Date(SEL_YEAR,monthIdx,d),dayName=DNAMES[dt.getDay()],dateStr=month.substring(0,3)+' '+d;
     var offToday=[];
     for(var n in schedRequests){if(schedRequests[n]&&schedRequests[n].indexOf(d)>=0)offToday.push(n);}
     var avail=allNames.filter(function(n){return offToday.indexOf(n)<0;});
@@ -2080,7 +2118,7 @@ function renderRequestsView(){
   var container = document.getElementById('requests-view-content');
   var subtitle = document.getElementById('req-view-subtitle');
   if(!month){ container.innerHTML = '<div class="empty">Select a month above</div>'; return; }
-  subtitle.textContent = month + ' 2026';
+  subtitle.textContent = month + ' ' + SEL_YEAR;
   apiRead({action:'getRequests', month:month}).then(function(data){
     var requests = (data.status === 'success') ? data.requests : schedRequests;
     renderRequestsContent(month, requests);
@@ -2139,7 +2177,7 @@ function buildSummaryTable(month, requests){
     if(days&&days.length>0){
       rowNum++;
       var sorted = days.slice().sort(function(a,b){return a-b;});
-      var list = sorted.map(function(d){ var dt=new Date(2026,monthIdx,d); return dh[dt.getDay()]+' '+d; }).join(', ');
+      var list = sorted.map(function(d){ var dt=new Date(SEL_YEAR,monthIdx,d); return dh[dt.getDay()]+' '+d; }).join(', ');
       rows += '<tr class="'+(rowNum%2===0?'even':'odd')+'">';
       rows += '<td style="font-weight:bold">'+name+'</td><td>'+list+'</td>';
       rows += '<td style="text-align:center;font-weight:bold">'+days.length+'</td></tr>';
@@ -2169,7 +2207,7 @@ function renderCalendarContent(month, requests){
   for(var i=0;i<7;i++) calHtml += '<div class="req-cal-header">'+dh[i]+'</div>';
   for(var i=0;i<startDay;i++) calHtml += '<div class="req-cal-cell empty-cell"></div>';
   for(var d=1;d<=totalDays;d++){
-    var dt = new Date(2026, monthIdx, d);
+    var dt = new Date(SEL_YEAR, monthIdx, d);
     var offNames = [];
     for(var n in requests){ if(requests[n]&&requests[n].indexOf(d)>=0) offNames.push(n); }
     var hasReq = offNames.length > 0;
@@ -2240,7 +2278,7 @@ function renderMatrixContent(month, requests){
   // Body rows
   var tbody = document.createElement('tbody');
   for(var d=1;d<=totalDays;d++){
-    var dt = new Date(2026, monthIdx, d);
+    var dt = new Date(SEL_YEAR, monthIdx, d);
     var dayName = dh[dt.getDay()];
     var isWeekend = dt.getDay()===0||dt.getDay()===6;
     var dateStr = month.substring(0,3)+' '+d;
@@ -2437,7 +2475,7 @@ function assignFromMatrix(month, dateStr, course, slot, name, day){
   renderMatrixContent(month, currentReqData);
   setTimeout(function(){
     openMatrixPanel(month, day, dateStr,
-      ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][new Date(2026,Object.keys(MDAYS).indexOf(month),day).getDay()],
+      ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][new Date(SEL_YEAR,Object.keys(MDAYS).indexOf(month),day).getDay()],
       name);
   }, 50);
 }
@@ -2447,7 +2485,7 @@ function removeFromMatrix(month, dateStr, course, slot, name, day){
   renderMatrixContent(month, currentReqData);
   setTimeout(function(){
     openMatrixPanel(month, day, dateStr,
-      ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][new Date(2026,Object.keys(MDAYS).indexOf(month),day).getDay()],
+      ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][new Date(SEL_YEAR,Object.keys(MDAYS).indexOf(month),day).getDay()],
       name);
   }, 50);
 }
@@ -2504,7 +2542,7 @@ function downloadExcel(){
   // ── LEGEND SHEET ──
   var legendData = [
     ['WILD DUNES STARTER SCHEDULE - MASTER SCHEDULE VIEW'],
-    ['Month: '+month+' 2026'],
+    ['Month: '+month+' '+SEL_YEAR],
     [''],
     ['All data cells are TEXT format — shift times like 7-3 will NOT convert to dates'],
     ['R = Requested off   ? = No response   blank = Available not yet assigned'],
@@ -2516,7 +2554,7 @@ function downloadExcel(){
     ['Starters alternate green/blue shading for easy visual separation'],
     ['Daily Summary tab updates automatically as you enter data'],
     [''],
-    ['WARNING: UPLOADING THIS FILE REPLACES ALL EXISTING DATA FOR '+month.toUpperCase()+' 2026'],
+    ['WARNING: UPLOADING THIS FILE REPLACES ALL EXISTING DATA FOR '+month.toUpperCase()+' '+SEL_YEAR],
     ['THIS ACTION CANNOT BE UNDONE. VERIFY DATA BEFORE UPLOADING.'],
   ];
   var wsLegend = XLSX.utils.aoa_to_sheet(legendData);
@@ -2558,7 +2596,7 @@ function downloadExcel(){
 
   // Data rows
   for(var d=1;d<=totalDays;d++){
-    var dt = new Date(2026, monthIdx, d);
+    var dt = new Date(SEL_YEAR, monthIdx, d);
     var dayName = dh[dt.getDay()];
     var isWknd = dt.getDay()===0||dt.getDay()===6;
     var dateStr = month.substring(0,3)+' '+d;
@@ -2640,7 +2678,7 @@ function downloadExcel(){
 
   // For summary, pull actual assigned data
   for(var d=1;d<=totalDays;d++){
-    var dt = new Date(2026, monthIdx, d);
+    var dt = new Date(SEL_YEAR, monthIdx, d);
     var dayName = dh[dt.getDay()];
     var isWknd = dt.getDay()===0||dt.getDay()===6;
     var dateStr = month.substring(0,3)+' '+d;
@@ -2666,7 +2704,7 @@ function downloadExcel(){
   wsSum['!freeze'] = {xSplit:1,ySplit:1};
   XLSX.utils.book_append_sheet(wb, wsSum, 'Daily Summary');
 
-  XLSX.writeFile(wb, 'WildDunes_MasterSchedule_'+month+'_2026.xlsx');
+  XLSX.writeFile(wb, 'WildDunes_MasterSchedule_'+month+'_'+SEL_YEAR+'.xlsx');
 }
 
 
@@ -2823,7 +2861,7 @@ function printRequestsView(){
   if(!content){ return; }
   
   var win = window.open('', '_blank');
-  win.document.write('<!DOCTYPE html><html><head><title>'+month+' 2026 - Day Off Requests</title>'
+  win.document.write('<!DOCTYPE html><html><head><title>'+month+' '+SEL_YEAR+' - Day Off Requests</title>'
     +'<style>'
     +'@page{size:landscape;margin:8mm;}'
     +'*{box-sizing:border-box;}'
@@ -2855,7 +2893,7 @@ function printRequestsView(){
     +'.footer{margin-top:12px;font-size:8px;color:#999;}'
     +'</style></head><body>'
     +'<h1>&#9971; Wild Dunes Starter Schedule</h1>'
-    +'<h2>Day-Off Requests &mdash; '+month+' 2026 ('+viewType.charAt(0).toUpperCase()+viewType.slice(1)+' View)</h2>'
+    +'<h2>Day-Off Requests &mdash; '+month+' '+SEL_YEAR+' ('+viewType.charAt(0).toUpperCase()+viewType.slice(1)+' View)</h2>'
     +content.innerHTML
     +'<div class="footer">Printed '+new Date().toLocaleDateString()+' &middot; Wild Dunes Resort</div>'
     +'</body></html>');
