@@ -10,8 +10,9 @@ function fail(code, message) {
   throw err;
 }
 
-// base64 file -> [{name, date1904, rows: [{number, cells: [value, ...]}]}]
+// base64 file -> [{name, date1904, rows: [{number, cells: [value, ...], colors: ['RRGGBB', ...]}]}]
 // Column A is cells[0]. A value is a string or a number; empty cells are undefined.
+// colors has the background of the cells that have one.
 function readWorkbook(base64) {
   var parts = unzipParts(decodeFile(base64));
   if (!parts.has('xl/workbook.xml')) {
@@ -33,12 +34,13 @@ function readWorkbook(base64) {
     var strings = parts.has('xl/sharedstrings.xml')
       ? findAll(readPart(parts, 'xl/sharedStrings.xml'), 'si').map(stringText)
       : [];
+    var fills = readFills(parts);
 
     return findAll(workbook, 'sheet').map(function(sheet) {
       return {
         name: sheet.attrs.name,
         date1904: date1904,
-        rows: readRows(readPart(parts, targets[sheet.attrs.id]), strings)
+        rows: readRows(readPart(parts, targets[sheet.attrs.id]), strings, fills)
       };
     });
   } catch (err) {
@@ -108,39 +110,41 @@ function readPart(parts, name) {
 
 // ---------- Sheets ----------
 
-function readRows(sheetXml, strings) {
+function readRows(sheetXml, strings, fills) {
   var rows = new Map();
   var rowNumber = 0;
   findAll(sheetXml, 'row').forEach(function(row) {
     rowNumber = Number(row.attrs.r) || rowNumber + 1;
-    var cells = [];
+    var cells = [], colors = [];
     var column = -1;
     row.children.forEach(function(cell) {
       if (cell.name !== 'c') return;
       column = cell.attrs.r ? columnIndex(cell.attrs.r) : column + 1;
       var value = cellValue(cell, strings);
       if (value !== undefined) cells[column] = value;
+      var color = fills[Number(cell.attrs.s) || 0];
+      if (color) colors[column] = color;
     });
-    rows.set(rowNumber, cells);
+    rows.set(rowNumber, {number: rowNumber, cells: cells, colors: colors});
   });
 
-  // Excel keeps the value of a merged block only in its top cell. Repeat it down the rows,
+  // Excel keeps the value of a merged block only in its top cell. Repeat it, and its color, down the rows,
   // so a note merged across two days counts for both.
   findAll(sheetXml, 'mergeCell').forEach(function(merge) {
     var ends = merge.attrs.ref.split(':');
     var top = rowIndex(ends[0]);
     var bottom = rowIndex(ends[1] || ends[0]);
     var column = columnIndex(ends[0]);
-    var value = (rows.get(top) || [])[column];
-    if (value === undefined) return;
+    var first = rows.get(top);
+    if (!first || first.cells[column] === undefined) return;
     for (var r = top + 1; r <= bottom; r++) {
-      if (rows.has(r)) rows.get(r)[column] = value;
+      if (!rows.has(r)) continue;
+      rows.get(r).cells[column] = first.cells[column];
+      rows.get(r).colors[column] = first.colors[column];
     }
   });
 
-  return Array.from(rows.keys())
-    .sort(function(a, b) { return a - b; })
-    .map(function(number) { return {number: number, cells: rows.get(number)}; });
+  return Array.from(rows.values()).sort(function(a, b) { return a.number - b.number; });
 }
 
 function columnIndex(ref) {
@@ -178,6 +182,44 @@ function stringText(node) {
 // Excel writes some characters as _x000D_
 function excelText(text) {
   return text.replace(/_x([0-9A-Fa-f]{4})_/g, function(all, hex) { return String.fromCharCode(parseInt(hex, 16)); });
+}
+
+// ---------- Colors ----------
+
+// -> the background of each cell style, as 'RRGGBB' or null. A color only helps to place a course note,
+// so a workbook whose styles or theme can't be read has no colors instead of being refused.
+function readFills(parts) {
+  try {
+    var theme = parts.has('xl/theme/theme1.xml') ? themeColors(readPart(parts, 'xl/theme/theme1.xml')) : [];
+    var styles = readPart(parts, 'xl/styles.xml');
+    var fills = findAll(findAll(styles, 'fills')[0], 'fill').map(function(fill) {
+      var solid = fill.children.find(function(child) { return child.name === 'patternFill' && child.attrs.patternType === 'solid'; });
+      return solid ? cellColor(findAll(solid, 'fgColor')[0], theme) : null;
+    });
+    return findAll(styles, 'cellXfs')[0].children.map(function(style) { return fills[Number(style.attrs.fillId) || 0] || null; });
+  } catch (err) {
+    return [];
+  }
+}
+
+// Cells number the theme's colors light 1, dark 1, light 2, dark 2, but the file lists each dark one first.
+function themeColors(xml) {
+  var listed = findAll(xml, 'clrScheme')[0].children.map(function(entry) {
+    return entry.children[0].attrs.lastClr || entry.children[0].attrs.val;
+  });
+  return [1, 0, 3, 2].map(function(i) { return listed[i]; }).concat(listed.slice(4));
+}
+
+// A tint mixes in white (above 0) or black (below 0), which leaves the hue as it is.
+function cellColor(node, theme) {
+  var hex = node && String(node.attrs.rgb || theme[node.attrs.theme] || '').slice(-6);
+  if (!/^[0-9A-Fa-f]{6}$/.test(hex)) return null;
+  var tint = Math.max(-1, Math.min(1, Number(node.attrs.tint) || 0));
+  return [0, 2, 4].map(function(at) {
+    var part = parseInt(hex.substr(at, 2), 16);
+    part = Math.round(tint < 0 ? part * (1 + tint) : part + (255 - part) * tint);
+    return ('0' + part.toString(16)).slice(-2).toUpperCase();
+  }).join('');
 }
 
 // ---------- XML ----------
