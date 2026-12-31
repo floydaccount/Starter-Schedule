@@ -30,11 +30,17 @@ function draw(){
   shown.at=ui.year+ui.month;
   if(ui.jump) toDay();
 }
+// Hours shows a whole year on a computer, so there the choice is a year. A phone shows the chosen month first
+const byYear=()=>ui.tab==='hours' && !isPhone();
+const yearList=()=>[...new Set(monthList().map(x=>x.year))];
 function drawMonth(){
-  const list=monthList(), i=list.findIndex(x=>x.year===ui.year && x.month===ui.month), years=[...new Set(list.map(x=>x.year))];
-  put('month',years.map(y=>`<optgroup label="${y}">${list.filter(x=>x.year===y).map(x=>`<option value="${y}|${x.month}">${x.month} ${y}</option>`).join('')}</optgroup>`).join(''));
-  $('month').value=ui.year+'|'+ui.month; $('earlier').disabled=i<1; $('later').disabled=i===list.length-1;
-  $('today').style.visibility=isNow(ui.year,ui.month)?'hidden':'visible';
+  const list=monthList(), years=yearList(), i=byYear()?years.indexOf(ui.year):list.findIndex(x=>x.year===ui.year && x.month===ui.month), what=byYear()?'Year':'Month';
+  put('month',byYear()?years.map(y=>`<option value="${y}">${y}</option>`).join('')
+    :years.map(y=>`<optgroup label="${y}">${list.filter(x=>x.year===y).map(x=>`<option value="${y}|${x.month}">${x.month} ${y}</option>`).join('')}</optgroup>`).join(''));
+  $('month').value=byYear()?ui.year:ui.year+'|'+ui.month; $('month').setAttribute('aria-label',what);
+  $('earlier').disabled=i<1; $('earlier').setAttribute('aria-label',what+' before'); $('later').disabled=i===(byYear()?years:list).length-1; $('later').setAttribute('aria-label','Next '+what.toLowerCase());
+  $('today').style.visibility=byYear() || isNow(ui.year,ui.month)?'hidden':'';
+  $('month').parentElement.style.visibility=ui.tab==='off' || ui.tab==='tools' || (ui.tab==='my' && !ui.who)?'hidden':''; // nothing to choose there yet
 }
 // Says something only while it is reading, or when that failed
 function drawStatus(){
@@ -80,7 +86,12 @@ function toMonth(year, month){
     read();
   }, isOpen(year,month));
 }
-function step(by){ const list=monthList(), to=list[list.findIndex(x=>x.year===ui.year && x.month===ui.month)+by]; if(to) toMonth(to.year,to.month); }
+const lastIn={}; // the month looked at last in each year, so going to another year and back returns to it
+function toYear(year){ const list=monthList().filter(x=>x.year===year); lastIn[ui.year]=ui.month; toMonth(year,lastIn[year] || (list.find(x=>x.month===ui.month) || list[0]).month); }
+function step(by){
+  if(byYear()){ toYear(ui.year+by); return; }
+  const list=monthList(), to=list[list.findIndex(x=>x.year===ui.year && x.month===ui.month)+by]; if(to) toMonth(to.year,to.month);
+}
 function toDay(){ // the whole month is in view on a computer, so only a phone moves to today
   const row=$('day-'+ui.day); if(row && ui.day>1 && isPhone()) row.scrollIntoView({block:'start'});
 }
@@ -151,7 +162,7 @@ const ACT={
   closeAsk:()=>ask.close()
 };
 const CHANGE={
-  month:v=>{ const p=v.split('|'); toMonth(Number(p[0]),p[1]); },
+  month:v=>{ const p=v.split('|'); if(p[1]) toMonth(Number(p[0]),p[1]); else toYear(Number(v)); },
   show:v=>{ ui.show=v; draw(); },
   'fix-slot':v=>{ const p=v.split('|'); Object.assign(fixing,{course:p[0], slot:p[1]}); open(fixForm(fixing)); fixRows(); $('fix-slot').focus(); },
   'fix-who':()=>{ $('fix-both').checked=false; fixRows(); if(picked('fix-who','fix-someone')) $('fix-new').focus(); },
