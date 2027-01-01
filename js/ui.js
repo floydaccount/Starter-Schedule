@@ -124,13 +124,13 @@ export function noteLines(list){
 }
 
 // Who works on one day: Links first, then Harbor, a line for each shift. "o" can hold who (names that stand out, the others fade),
-// changed (["4,Links,Early"]) and noOpen (the list isn't everyone that day)
+// changed (["4,Links,Early"]), wrong (names nobody knows yet) and noOpen (the list isn't everyone that day)
 export function crew(list, y, m, d, o){
   const anyone=monthShifts(y,m).length>0;
   return '<div class="crew">'+COURSES.map(c=>`<div>`+SLOTS.map(s=>{
     const here=list.filter(e=>e.course===c && e.slot===s), changed=(o.changed||[]).includes([d,c,s].join());
     const line=(cls,inside)=>`<p class="s ${c.toLowerCase()} ${cls}${changed?' changed':''}"><span class="sr">${c} ${s}</span>${inside}</p>`;
-    if(here.length) return here.map(e=>line(o.who && o.who.length?(o.who.includes(e.name)?'me':'dim'):'',`<b>${esc(e.name)}</b><span>${esc(e.shift||'?')}</span>`)).join('');
+    if(here.length) return here.map(e=>line((o.wrong||[]).includes(e.name)?'wrong':o.who && o.who.length?(o.who.includes(e.name)?'me':'dim'):'',`<b>${esc(e.name)}</b><span>${esc(e.shift||'?')}</span>`)).join('');
     // A course with nobody needs someone. An empty early or late one next to a filled one is normal, so nothing is said about it
     return anyone && !o.noOpen && !isPast(y,m,d) && (changed || (s===SLOTS[0] && !list.some(e=>e.course===c) && !closedOn(y,m,d,c)))?line('open','<b>Open</b>'):'';
   }).join('')+'</div>').join('')+'</div>';

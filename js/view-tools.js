@@ -72,10 +72,10 @@ function fileSheet(p){
   return h+'</tbody></table>';
 }
 function dayList(p){ // the same on a phone, as on Schedule
-  const diff=differences(p), changed=Object.keys(diff.shifts).map(k=>k.split('|').join());
+  const diff=differences(p), changed=Object.keys(diff.shifts).map(k=>k.split('|').join()), wrong=(p.unknownNames||[]).map(u=>u.name);
   return `<div class="heads" aria-hidden="true"><span></span><b class="links">Links</b><b class="harbor">Harbor</b></div><div class="cal">`+p.days.map(d=>{
     const list=COURSES.flatMap(c=>d[c].map(e=>({...e, course:c}))).sort(inOrder);
-    return `<article class="day" id="up-${d.day}"><h3><span class="wd">${esc(String(d.weekday).slice(0,3))} </span>${d.day}</h3><div class="notes">${noteRow(d)}</div>${crew(list,p.year,p.month,d.day,{changed, noOpen:true})}</article>`;
+    return `<article class="day" id="up-${d.day}"><h3><span class="wd">${esc(String(d.weekday).slice(0,3))} </span>${d.day}</h3><div class="notes">${noteRow(d)}</div>${crew(list,p.year,p.month,d.day,{changed, wrong, noOpen:true})}</article>`;
   }).join('')+'</div>';
 }
 const noteRow=d=>dayNotes(fileNotes(d)).map(n=>`<p class="note ${n.course?n.course.toLowerCase():'both'}"><span>${esc(n.text)}</span></p>`).join('');
