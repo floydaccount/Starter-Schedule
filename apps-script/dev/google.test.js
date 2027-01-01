@@ -454,6 +454,279 @@ googleTest('an answer makes no more trips to the Sheet than it needs', async () 
   assert.deepEqual(preview, {['open ' + SCHEDULE]: 1, ['open ' + NOTES]: 1, 'open Starters': 1, getDataRange: 3, getValues: 3}, 'a preview has no use for the backups');
 });
 
+// ---------- Edit Schedule ----------
+
+// A month the way the page reads it
+async function readMonth(month = 'March', year = 2027, key) {
+  const [schedule, notes] = await Promise.all(['getSchedule', 'getCourseNotes'].map(action => post({action, month, year, key})));
+  return {
+    shifts: schedule.entries.map(e => ({day: Number(e.date.split(' ')[1]), course: e.course, slot: e.slot, name: e.name, shift: e.shift})),
+    notes: notes.notes.map(n => ({day: n.day, course: n.course, note: n.note}))
+  };
+}
+const shift = (day, course, slot, name, time) => ({day, course, slot, name, shift: time});
+const MARCH = {shifts: [shift(1, 'Links', 'Early', 'Old Person', '7-3'), shift(1, 'Links', 'Late', 'Ben B', '9-6')], notes: [{day: 1, course: 'Links', note: 'Old note'}]};
+const EDIT = {shifts: [shift(1, 'Links', 'Late', 'Ben B', '9-6'), shift(1, 'Links', 'Early', 'Pat S', '7-3'), shift(31, 'Harbor', 'Early', 'Ann A', '8:30-5')], notes: [{day: 31, course: 'Harbor', note: '=1+1'}]};
+const saveEdit = (base, next, newStarters) => ({action: 'saveMonth', year: 2027, month: 'March', base, ...next, newStarters});
+const undoEdit = base => ({action: 'undoMonth', year: 2027, month: 'March', base});
+const sorted = month => ({shifts: month.shifts.map(s => JSON.stringify(s)).sort(), notes: month.notes.map(n => JSON.stringify(n)).sort()});
+
+googleTest('Edit Schedule: a month is saved once, never over newer changes, and can be undone', async () => {
+  await hook('reset', {tabs: TABS});
+  const before = await contents();
+  assert.deepEqual(sorted(await readMonth()), sorted(MARCH));
+  assert.equal((await post(undoEdit(MARCH))).code, 'NO_BACKUP');
+
+  const save = saveEdit(MARCH, EDIT, ['Pat S', 'benny']);
+  const twice = await Promise.all([post(save), post(save)]);
+  const first = twice.find(r => r.status === 'success' && !r.unchanged), second = twice.find(r => r !== first);
+  assert.deepEqual(first, {status: 'success', month: 'March', year: 2027, saved: 3, notesSaved: 1});
+  assert.ok(second.unchanged || second.code === 'BUSY', JSON.stringify(second));
+  assert.deepEqual(await post(save), {...first, unchanged: true});
+
+  const after = await contents();
+  assert.deepEqual(sorted(await readMonth()), sorted(EDIT));
+  assert.deepEqual(after.Starters.map(r => r[0]), ['Name', 'Ann A', 'Ben B', 'Cal C', 'Pat S']);
+  assert.deepEqual(after.Backups.slice(1).map(r => [r[1], r[2], r[3], r[4], r[7]]), [['March', 2027, 2, 1, 'Edit Schedule']]);
+  assert.deepEqual([others(after[SCHEDULE], 1, 6), others(after[NOTES], 0, 4), after.Requests], [others(before[SCHEDULE], 1, 6), others(before[NOTES], 0, 4), before.Requests]);
+
+  // An old page, a row that can't be right, and a list that is missing all change nothing.
+  const LATER = {shifts: EDIT.shifts.slice(1), notes: []};
+  const {notes, ...noNotes} = saveEdit(EDIT, LATER);
+  const wrong = await Promise.all([saveEdit(MARCH, LATER), saveEdit(EDIT, {...LATER, shifts: [shift(32, 'Links', 'Early', 'Ann A', '7-3')]}), noNotes, undoEdit(undefined)].map(post));
+  assert.deepEqual(wrong.map(r => r.code), ['CHANGED', 'INVALID', 'INVALID', 'INVALID']);
+  for (const reply of wrong.slice(0, 3)) assert.match(reply.message, /^Nothing was saved/);
+  assert.deepEqual(await contents(), after);
+
+  // Undo goes back one save. Pressed on the page that made the first save, it must not undo the second one.
+  assert.equal((await post(saveEdit(EDIT, LATER))).status, 'success');
+  assert.equal((await post(undoEdit(EDIT))).code, 'CHANGED');
+  assert.deepEqual(sorted(await readMonth()), sorted(LATER));
+  for (let i = 0; i < 2; i++) assert.deepEqual(await post(undoEdit(LATER)), {status: 'success', restored: 3, notesRestored: 1});
+  assert.deepEqual(sorted(await readMonth()), sorted(EDIT));
+});
+
+googleTest('Edit Schedule and uploads each keep their own Undo', async () => {
+  await hook('reset', {tabs: TABS, typed: [{tab: SCHEDULE, row: 4, column: 6, text: '9-6'}, {tab: NOTES, row: 2, column: 4, text: '10-2'}]});
+  // Sheets turned the shift and the note typed by hand into dates. What the page reads is still a good base.
+  const {[SCHEDULE]: shiftCells, [NOTES]: noteCells} = await contents();
+  assert.match(shiftCells[3][5] + ' ' + noteCells[1][3], /^20\d\d-09-0\S+ 20\d\d-10-0/);
+  const typed = await readMonth();
+  assert.equal(typed.notes[0].note, '10-2');
+  const edited = {...typed, notes: EDIT.notes};
+  assert.equal((await post(saveEdit(typed, edited))).status, 'success');
+  assert.deepEqual(sorted(await readMonth()), sorted(edited));
+
+  assert.equal((await publish({})).status, 'success');
+  const published = await readMonth();
+  assert.equal((await post(undoEdit(published))).code, 'NO_BACKUP', 'the last change was an upload');
+  const second = {shifts: published.shifts.slice(1), notes: published.notes}, third = {shifts: published.shifts.slice(2), notes: EDIT.notes};
+  for (const [base, next] of [[published, second], [second, third]]) assert.equal((await post(saveEdit(base, next))).status, 'success');
+  assert.deepEqual((await contents()).Backups.slice(1).map(r => r[7]), ['Upload', 'Edit Schedule']);
+  assert.equal((await post(undoEdit(third))).status, 'success');
+  assert.deepEqual(sorted(await readMonth()), sorted(second));
+  assert.equal((await post(undo)).status, 'success');
+  assert.deepEqual(sorted(await readMonth()), sorted(edited));
+});
+
+googleTest('Edit Schedule: a month with two notes in one place and rows the site cannot show', async () => {
+  // The page is never given the row without a name. It shows the two notes as one, but sends back what it was given.
+  const tabs = {...TABS,
+    [SCHEDULE]: [...TABS[SCHEDULE], shiftRow(2, 'March', 'Harbor', 'Early', '', '7-3', 2027)],
+    [NOTES]: [...TABS[NOTES], ['March', 1, 'Links', 'Second note', 2027]]};
+  await hook('reset', {tabs});
+  const before = await contents(), base = await readMonth();
+  assert.deepEqual([base.shifts.length, base.notes.map(n => n.note)], [2, ['Old note', 'Second note']]);
+  const added = {...base, shifts: [...base.shifts, shift(2, 'Harbor', 'Early', 'Ann A', '7-3')]};
+  const joined = {...added, notes: [{day: 1, course: 'Links', note: 'Old note; Second note'}]};
+  for (const next of [added, joined]) {
+    assert.equal((await post(saveEdit(base, next))).status, 'success');
+    assert.deepEqual(sorted(await readMonth()), sorted(next));
+    assert.equal((await post(undoEdit(next))).status, 'success');
+    const after = await contents();
+    for (const tab of [SCHEDULE, NOTES]) assert.deepEqual(after[tab].map(r => JSON.stringify(r)).sort(), before[tab].map(r => JSON.stringify(r)).sort());
+  }
+
+  // Someone typed a whole date as the day of Ben's shift, which gives the page a day in the millions.
+  await hook('reset', {tabs, typed: [{tab: SCHEDULE, row: 4, column: 1, text: '1/5/2027'}]});
+  const typed = await readMonth();
+  assert.ok(typed.shifts.some(s => s.name === 'Ben B' && s.day > 31));
+  assert.equal((await post(saveEdit(typed, {...typed, shifts: typed.shifts.filter(s => s.name !== 'Old Person')}))).status, 'success');
+  const saved = (await contents())[SCHEDULE].filter(r => r[1] === 'March' && r[6] === 2027);
+  assert.deepEqual(saved.map(r => [r[0], r[4]]), [['1/5/2027', 'Ben B'], [2, '']]);
+});
+
+googleTest('Edit Schedule: a save that breaks partway changes nothing, or can be sent again or undone', async () => {
+  const save = saveEdit(MARCH, EDIT, ['Pat S']);
+  await hook('reset', {tabs: without('Starters')});
+  for (const run of await hook('breakEachWrite', {request: save, writes: [1, 2, 3, 4]})) {
+    assert.deepEqual([run.code, run.unchanged], ['SERVER', true], JSON.stringify(run));
+  }
+  // What the Sheet holds once the save stops after its second write: the new shifts with the old note
+  const mixture = {shifts: EDIT.shifts, notes: MARCH.notes}, empty = {shifts: [], notes: []};
+  const requests = {save, undo: undoEdit(EDIT), oldPage: undoEdit(MARCH), other: saveEdit(empty, MARCH), onMixture: saveEdit(mixture, empty), undoEmpty: undoEdit(empty), publish: upload('publishUpload', file({1: {notes: 'New'}}), {tab: 'March'}), undoUpload: undo};
+  const step = (request, write = 0, forGood = true) => ({request, write, forGood});
+  const runs = [
+    [step('save', 2), step('undo')],
+    [step('save', 2), step('other'), step('save', 1), step('save'), step('oldPage'), step('undo')],
+    [step('save', 2), step('onMixture'), step('undoEmpty')],
+    [step('save', 2), step('undo', 1), step('undo'), step('save'), step('oldPage'), step('undo')],
+    [step('save'), step('undo', 1), step('undo')],
+    [step('save', 2), step('publish'), step('undoUpload')],
+    [step('publish', 2), step('save'), step('undo')],
+    [step('publish', 2), step('undo')]
+  ];
+  assert.deepEqual(await hook('runSteps', {tabs: TABS, requests, runs}), [
+    {replies: ['PARTIAL', 'success'], restored: 2, asBefore: true},
+    {replies: ['PARTIAL', 'CHANGED', 'PARTIAL', 'success', 'CHANGED', 'success'], restored: 2, asBefore: true},
+    {replies: ['PARTIAL', 'success', 'success'], restored: 2, asBefore: true},
+    {replies: ['PARTIAL', 'PARTIAL', 'success', 'success', 'CHANGED', 'success'], restored: 2, asBefore: true},
+    {replies: ['success', 'PARTIAL', 'success'], restored: 2, asBefore: true},
+    {replies: ['PARTIAL', 'success', 'success'], restored: 2, asBefore: true},
+    {replies: ['PARTIAL', 'success', 'success'], restored: 2, asBefore: true},
+    {replies: ['PARTIAL', 'success'], restored: 2, asBefore: true}
+  ]);
+  await hook('reset', {tabs: TABS});
+});
+
+googleTest('days off: two people saving at once keep each other\'s, and nothing is half saved', async () => {
+  await hook('reset', {tabs: TABS});
+  const before = await contents();
+  const save = (...changes) => ({action: 'saveDaysOff', changes: changes.map(([name, add, remove, month = 'March']) => ({year: 2027, month, name, add, remove}))});
+  const days = async month => JSON.parse((await getJson({action: 'getRequests', year: 2027, ...(month && {month})})).text);
+  assert.deepEqual(await days(), {status: 'success', requests: {March: {'Ann A': [4], 'Ben B': [4]}}});
+
+  // Google can make one wait longer than the test project allows. The page sends it again then.
+  const send = async request => {
+    for (let i = 0; i < 5; i++) { const reply = await post(request); if (reply.code !== 'BUSY') return reply; }
+  };
+  const both = [save(['Ann A', [5, 6], []]), save(['Ann A', [20], [4]], ['Ben B', [1], [4], 'March'], ['Cal C', [30], [], 'June'])];
+  assert.deepEqual(await Promise.all(both.map(send)), [{status: 'success'}, {status: 'success'}]);
+  const after = await contents();
+  const requests = (await days()).requests;
+  assert.deepEqual([requests.March['Ann A'].sort((a, b) => a - b), requests.March['Ben B'], requests.June], [[5, 6, 20], [1], {'Cal C': [30]}]);
+  assert.deepEqual((await days('June')).requests, requests.June);
+  assert.deepEqual(after.Requests.slice(1).map(r => r[4]), Array(5).fill(2027));
+  assert.deepEqual([after[SCHEDULE], after[NOTES], after.Starters], [before[SCHEDULE], before[NOTES], before.Starters]);
+
+  const refused = await Promise.all([both[1], save(['Ann A', [7], []], ['Nobody', [7], []]), save(['Ann A', [32], []])].map(send));
+  assert.deepEqual(refused.map(r => r.code || r.status), ['success', 'INVALID', 'INVALID']);
+  assert.deepEqual(await contents(), after);
+
+  // A write that fails is put back. If that fails too, sending it again finishes it.
+  const step = (write, forGood) => ({request: 'save', write, forGood});
+  const [once, twice] = await hook('runSteps', {tabs: TABS, requests: {save: both[1]}, runs: [[step(1, false)], [step(1, true), step(0)]]});
+  assert.deepEqual([once.replies, twice.replies], [['SERVER'], ['PARTIAL', 'success']]);
+  assert.deepEqual((await days()).requests, {March: {'Ann A': [20], 'Ben B': [1]}, June: {'Cal C': [30]}});
+});
+
+googleTest('text from a request is stored exactly as typed, whichever way it is saved', async () => {
+  // Left alone, Sheets runs the first as a formula and turns the others into a date, a number and so on.
+  const texts = ['=1+1', '10-2', '+5', 'TRUE', '007', '11:00', "'tis", 'Opens late'];
+  const old = params => getJson({month: 'March', year: 2027, ...params}).then(reply => assert.equal(JSON.parse(reply.text).status, 'success'));
+  const kept = async (tab, column, when) => assert.deepEqual((await contents())[tab].slice(1).map(r => r[column]), texts, when);
+  const empty = {shifts: [], notes: []};
+  await hook('reset', {tabs: {[SCHEDULE]: [HEADERS[SCHEDULE]], [NOTES]: [HEADERS[NOTES]], Requests: [HEADERS.Requests], Starters: TABS.Starters}});
+
+  for (const [i, note] of texts.entries()) await old({action: 'saveCourseNote', day: i + 1, course: 'Links', note});
+  await kept(NOTES, 3, 'saveCourseNote');
+  for (const [i, name] of texts.entries()) await old({action: 'submitRequest', name, days: i + 1});
+  await kept('Requests', 0, 'submitRequest');
+  await old({action: 'submitRequest', name: '=1+1', days: 1});
+  assert.equal((await contents()).Requests.length - 1, texts.length, 'the same name is found again');
+  await old({action: 'appendEntries', entries: JSON.stringify(texts.map((name, i) => ({date: 'Mar ' + (i + 1), course: 'Links', slot: 'Early', name, shift: '7-3'})))});
+  await kept(SCHEDULE, 4, 'appendEntries');
+  await old({action: 'clearMonth', month: 'April'});
+  await kept(SCHEDULE, 4, 'clearMonth, which writes the other months again');
+
+  const march = await readMonth();
+  assert.equal((await post(saveEdit(march, empty))).status, 'success');
+  assert.equal((await post(saveEdit(empty, march))).status, 'success');
+  await kept(SCHEDULE, 4, 'saveMonth');
+  await kept(NOTES, 3, 'saveMonth');
+});
+
+googleTest('signing in: keys, roles and the switch', async () => {
+  const PASSWORDS = {starter: 'made up for starters', scheduler: 'made up for the scheduler \u00e9'};
+  const set = (name, value) => hook('setProperty', {name, value});
+  const get = async params => (await getJson(params)).text;
+  const code = async body => { const reply = await post(body); return reply.code || reply.status; };
+  const enter = password => post({action: 'signIn', password});
+  await hook('reset', {tabs: TABS});
+  assert.equal(await code({action: 'signIn', password: ''}), 'NO_PASSWORD_SET');
+  await set('STARTER_PASSWORD', PASSWORDS.starter);
+  await set('SCHEDULER_PASSWORD', PASSWORDS.scheduler);
+
+  // Two people signing in first at the same moment must end up with the same secret.
+  const [starter, scheduler] = await Promise.all([enter(PASSWORDS.starter), enter(' ' + PASSWORDS.scheduler + ' ')]);
+  const tools = await enter(PASSWORD);
+  assert.deepEqual([starter, scheduler, tools].map(r => [r.status, r.role]), [['success', 'starter'], ['success', 'scheduler'], ['success', 'tools']]);
+  for (const password of ['', undefined, PASSWORDS.starter.toUpperCase()]) assert.equal((await enter(password)).code, 'BAD_PASSWORD');
+  assert.equal(JSON.parse(await get({action: 'signIn', password: PASSWORDS.starter})).message, 'Unknown action');
+
+  // While the switch is off, everything works as before, with any key or none, and a POST answers like a GET.
+  const reads = [{action: 'getSchedule', month: 'March', year: 2027}, {action: 'getYear', year: 2027}, {action: 'getCourseNotes', month: 'March', year: 2027}, {action: 'getRequests', year: 2027}, {action: 'getRoster'}];
+  const open = await Promise.all(reads.map(get));
+  for (const text of open) assert.equal(JSON.parse(text).status, 'success');
+  const posted = key => Promise.all(reads.map(async read => JSON.stringify(await post({...read, key}))));
+  assert.deepEqual(await posted(undefined), open);
+  assert.deepEqual(await posted('not a key'), open);
+
+  // Uploads and names take the tools key or the password, whether the switch is on or off.
+  const {password, ...preview} = upload('previewUpload', file({})), old = {};
+  for (const role of ['scheduler', 'tools']) old[role] = await hook('makeKey', {role, expires: Date.now() - 1000});
+  const checkTools = async () => {
+    const all = (bodies, expected) => Promise.all(bodies.map(async body => assert.equal(await code(body), expected)));
+    await all([{...preview, key: tools.key}, {action: 'reviewNames', key: tools.key}, {...preview, key: tools.key, password: 'wrong'}, {...preview, password}, {...preview, password, key: starter.key}], 'success');
+    await all([starter, scheduler].map(({key}) => ({...preview, key})), 'NOT_ALLOWED');
+    // More of these than wrong passwords are allowed, and the password still works after them.
+    await all([old.tools, old.tools, old.tools, '', null, 'not a key'].map(key => ({...preview, key})), 'SIGN_IN');
+    assert.equal(await code({...preview, password}), 'success');
+  };
+  await checkTools();
+
+  await set('REQUIRE_SIGN_IN', 'yes');
+  const before = await contents();
+  const writes = [saveEdit(MARCH, EDIT), undoEdit(EDIT)];
+  const oldPage = [{action: 'clearMonth', month: 'March', year: 2027}, {action: 'appendEntries', month: 'March', year: 2027, entries: [{date: 'Mar 9', course: 'Links', slot: 'Early', name: 'Ann A', shift: '7-3'}]}, {action: 'saveCourseNote', month: 'March', day: 9, course: 'Links', note: 'x', year: 2027}, {action: 'submitRequest', name: 'Cal C', month: 'May', days: '1,2', year: 2027}];
+  const dayOff = {action: 'saveDaysOff', changes: [{year: 2027, month: 'March', name: 'Ann A', add: [9], remove: []}]};
+  const signedOut = async body => assert.equal(await code(body), 'SIGN_IN', JSON.stringify(body));
+  const [role, expires, sign] = starter.key.split('.');
+  const made = ['scheduler.' + expires + '.' + sign, role + '.' + (Number(expires) + 1) + '.' + sign, role + '.' + expires + '.', 'constructor.' + expires + '.' + sign, old.scheduler, 5, {}];
+  await Promise.all([...reads, ...writes, ...oldPage, dayOff].map(signedOut));
+  // Only the page from before signing in saves these ways, so no key helps.
+  for (const {key} of [starter, scheduler]) await Promise.all(oldPage.map(body => signedOut({...body, key})));
+  for (const body of [reads[0], writes[0]]) await Promise.all(made.map(key => signedOut({...body, key})));
+  for (const params of [reads[0], {...reads[0], key: starter.key}, {...oldPage[0], key: scheduler.key}, {action: 'getRoster', callback: 'cb'}]) assert.match(await get(params), /"code":"SIGN_IN"/);
+  for (const write of writes) assert.equal(await code({...write, key: starter.key}), 'NOT_ALLOWED');
+  assert.deepEqual(await contents(), before, 'nothing that was refused changed the Sheet');
+
+  assert.deepEqual(await posted(starter.key), open);
+  assert.deepEqual(await posted(scheduler.key), open);
+  assert.equal(await code({...dayOff, key: starter.key}), 'success');
+  for (const [body, month, {key}] of [[writes[0], EDIT, scheduler], [writes[1], MARCH, tools]]) {
+    assert.equal(await code({...body, key}), 'success', body.action);
+    assert.deepEqual(sorted(await readMonth('March', 2027, scheduler.key)), sorted(month));
+  }
+  await checkTools();
+
+  // Keys last 60 days and 12 hours, and end with the password they were made with.
+  const hours = key => Math.round((Number(key.split('.')[1]) - Date.now()) / 36e5);
+  assert.deepEqual([starter, scheduler, tools].map(r => hours(r.key)), [60 * 24, 12, 12]);
+  await set('STARTER_PASSWORD', 'a new one');
+  await signedOut({...reads[0], key: starter.key});
+  assert.equal(await code({...reads[0], key: scheduler.key}), 'success');
+  await set('SCHEDULER_PASSWORD', 'a new one');
+  assert.equal((await enter('a new one')).role, 'scheduler', 'of two roles with the same password, the higher one');
+
+  // Too many wrong passwords stop signing in for a while, but not uploads.
+  await hook('setTries', {counter: 'wrongSignIns', count: 19});
+  assert.equal((await enter('wrong')).code, 'BAD_PASSWORD');
+  assert.equal((await enter('a new one')).code, 'TOO_MANY_TRIES');
+  assert.equal(await code(upload('previewUpload', file({}))), 'success');
+  await hook('reset', {tabs: TABS});
+});
+
 googleTest('the real December and January workbooks, start to finish', async () => {
   const fileBase64 = fs.readFileSync(path.join(fixtures, 'workbook.xlsx')).toString('base64');
   await hook('reset', {tabs: realTabs('January 2027')});
