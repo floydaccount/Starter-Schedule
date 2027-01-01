@@ -4,7 +4,7 @@ import { esc } from './escape.js';
 import { nameAnswers, nm } from './names.js';
 import { offCount } from './off.js';
 import { tool } from './tools.js';
-import { clock, ui } from './ui.js';
+import { clock, isPhone, ui } from './ui.js';
 import { title, unanswered, up } from './upload.js';
 
 const link=(act,text)=>`<button class="link" data-act="${act}">${text}</button>`, btn=(act,text)=>`<button class="btn" data-act="${act}">${text}</button>`, throwAway='Discard<span class="only-wide"> changes</span>';
@@ -25,13 +25,13 @@ function scheduleBar(){
     'undo NOT_SENT':'Not undone. No connection.', 'undo UNSURE':`The website didn’t answer, so it isn’t certain that ${was} was put back. Try again.`,
     'undo BUSY':'Not undone. Someone else is saving right now. Try again in a minute.', 'undo CHANGED':`Not undone. ${was} was changed by someone else after that save.`,
     'undo NO_BACKUP':`Not undone. ${was} was uploaded after that save.`, 'undo PARTIAL':`The undo stopped partway, so ${was} may be mixed up on the website. Try again.`
-  }[ui.save] || (n?`${n===1?'1 change':n+' changes'} in ${m} not saved`:'');
+  }[ui.save] || (n?`${n===1?'1 change':n+' changes'} ${isPhone()?'':'in '+m+' '}not saved`:'');
   if(!say) return null;
   const undoing=ui.save.startsWith('undo '), failed=/^(undo )?[A-Z]/.test(ui.save), good=/saved$/.test(ui.save);
   return {say, look:good?'good':failed?'bad':'', buttons:/saving$/.test(ui.save)?''
     :good || undoing?(canUndo()?good?link('undoSave','Undo'):btn('undoNow','Try again'):'')+link('closeBar','Close')
     :ui.save==='CHANGED'?link('discard',throwAway)+btn('moveToNew','Put my changes on the new '+esc(m))
-    :link('seeChanges','See changes')+(canUndo() && /PARTIAL|UNSURE/.test(ui.save)?link('undoNow','Undo'):link('discard',throwAway))+btn('save',failed?'Try again':'Save')};
+    :link('seeChanges','See<span class="only-wide"> changes</span>')+(canUndo() && /PARTIAL|UNSURE/.test(ui.save)?link('undoNow','Undo'):link('discard',throwAway))+btn('save',failed?'Try again':'Save')};
 }
 
 function offBar(){

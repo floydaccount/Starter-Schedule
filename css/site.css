@@ -51,14 +51,13 @@ header{position:sticky;top:0;z-index:10;background:var(--green);color:var(--gold
 .cal .dow,.blank{display:none;}
 .day{display:grid;grid-template:"d n" auto "d c" auto "p c" 1fr/46px minmax(0,1fr);border-top:1px solid var(--rule);padding:4px 0;scroll-margin-top:calc(var(--head) + 28px);}
 .day h3{grid-area:d;font-size:16px;line-height:1.2;} .wd{display:block;font-weight:normal;} .day.today{background:var(--gold-pale);box-shadow:inset 0 0 0 2px var(--green);} .day.today .wd{font-weight:bold;}
-.notes{grid-area:n;} .day .crew{grid-area:c;} .off{font-size:16px;line-height:1.3;color:var(--soft);} .plus{grid-area:p;align-self:end;justify-self:start;width:40px;min-height:40px;font-size:24px;line-height:1;color:var(--links);}
+.notes{grid-area:n;} .day .crew{grid-area:c;} .off{font-size:16px;line-height:1.3;color:var(--soft);}
 .note{font-size:16px;line-height:1.2;display:flex;gap:5px;width:fit-content;max-width:100%;padding:0 6px 1px 4px;} .note + .note{margin-top:2px;} .note.links{background:#cde5d0;} .note.harbor{background:#c9d9f0;} .note.both{background:linear-gradient(100deg,#cde5d0 50%,#c9d9f0 50%);} .flag{width:11px;height:15px;margin-top:3px;fill:var(--red);stroke:var(--ink);stroke-width:1.4;flex:none;}
 .crew{display:grid;grid-template-columns:1fr 1fr;gap:4px;} .crew > div{display:grid;gap:3px;align-content:start;min-width:0;}
 .s{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:0 6px;width:100%;min-height:0;padding:1px 6px;text-align:left;font-size:17px;line-height:1.35;border-left:5px solid;overflow-wrap:anywhere;}
-.s.links{border-color:var(--links);background:#e2eee3;} .s.harbor{border-color:var(--harbor);background:#e0e8f4;} button.s:hover:not(:disabled),.plus:hover:not(:disabled){box-shadow:inset 0 0 0 2px var(--green);}
+.s.links{border-color:var(--links);background:#e2eee3;} .s.harbor{border-color:var(--harbor);background:#e0e8f4;}
 .s.me{color:#fff;} .s.me.links{background:var(--links);} .s.me.harbor{background:var(--harbor);} .s.dim{background:none;color:#62665d;border-color:var(--rule);} .s.dim b{font-weight:normal;}
 .s.open{background:var(--card);color:var(--red);border-color:var(--red);box-shadow:inset 0 0 0 1px var(--red);} .s.changed{outline:2px dashed var(--ink);outline-offset:-2px;}
-.edit .s{min-height:40px;align-items:center;}
 
 /* Edit Schedule on a computer: a sheet to type in, with a row for each day like the workbook */
 .sheet{width:100%;table-layout:fixed;border-collapse:separate;border-spacing:0;background:var(--cell);border:solid var(--rule);border-width:0 0 0 1px;font-size:17px;line-height:1.2;}
@@ -83,7 +82,7 @@ header{position:sticky;top:0;z-index:10;background:var(--green);color:var(--gold
 #save-bar{position:fixed;left:0;right:0;bottom:var(--tabs);z-index:31;background:var(--card);border-top:3px dashed var(--green);padding:6px 12px;display:flex;flex-wrap:wrap;align-items:center;gap:2px 16px;} #save-bar [role=status]{flex:1 1 150px;font-weight:bold;}
 #save-bar.good{background:#e0eedd;border-top-style:solid;} #save-bar.bad{border-top:3px solid var(--red);} #save-bar.bad [role=status]{color:var(--red);}
 dialog{margin:auto;border:2px solid var(--green);background:var(--card);color:var(--ink);padding:18px;width:min(420px,calc(100vw - 24px));} dialog::backdrop{background:rgba(26,31,26,.45);} dialog > .btn{display:block;width:100%;margin-top:10px;}
-#fix-form,.ask,#fix-other-row{display:grid;gap:10px;} #fix-form label:not(.tick),.ask label{display:grid;grid-template-columns:84px minmax(0,1fr);align-items:center;} #fix-form h2,.ask h2{margin:0;} #new-say,#note-say{color:var(--red);font-weight:bold;} #new-say:empty,#note-say:empty{display:none;} .ask input{min-height:44px;border:1px solid var(--soft);} #fix-say{color:var(--red);font-weight:bold;} #fix-say:empty{display:none;} #fix-form input:not([type=checkbox]){min-height:44px;border:1px solid var(--soft);}
+.ask{display:grid;gap:10px;} .ask label{display:grid;grid-template-columns:84px minmax(0,1fr);align-items:center;} .ask h2{margin:0;} #new-say,#note-say{color:var(--red);font-weight:bold;} #new-say:empty,#note-say:empty{display:none;} .ask input{min-height:44px;border:1px solid var(--soft);}
 .buttons{display:flex;gap:10px;margin-top:8px;} .buttons .btn{flex:1;}
 .change{display:flex;justify-content:space-between;align-items:center;gap:12px;border-bottom:1px solid var(--rule);padding:8px 0;} .change .btn{flex:none;}
 
@@ -106,7 +105,7 @@ dialog.roomy{width:fit-content;min-width:min(420px,calc(100vw - 24px));max-width
 .hours thead th{position:sticky;top:0;z-index:2;background:var(--green);color:var(--gold-pale);padding:0;border:0;} .hours thead .total{border-left:10px solid var(--cream);} .hours thead tr > :first-child{z-index:3;padding:0;} .hours thead button{width:100%;min-height:40px;padding:0 9px;font-weight:bold;text-align:inherit;} .hours thead button:hover{text-decoration:underline;} .arrow{font-size:14px;margin-right:4px;} .hours thead [aria-sort]{background:var(--links);}
 .hours tfoot tr > *{position:sticky;bottom:0;z-index:2;background:var(--gold-pale);border:0;} .hours tfoot .total{border-left:10px solid var(--cream);} .hours tfoot tr > :first-child{z-index:3;font-weight:bold;} .hours .mine > :first-child{font-weight:bold;background:var(--gold-pale);}
 
-@media (max-width:999px){ .bar{position:sticky;top:var(--head);z-index:5;gap:6px;flex-wrap:nowrap;background:var(--page);} .bar .btn{padding:4px 9px;white-space:nowrap;} #show{flex:1;width:auto;min-width:0;} .bar ~ .heads{top:calc(var(--head) + 56px);} .bar ~ .cal .day{scroll-margin-top:calc(var(--head) + 84px);} #save-bar{gap:2px 10px;padding:5px 12px;} #save-bar [role=status]{flex:1 1 130px;} #save-bar.bad [role=status]{flex-basis:100%;} #save-bar .link{flex:none;} #save-bar .btn{margin-left:auto;} .notes:not(:empty){padding-bottom:4px;} }
+@media (max-width:999px){ .bar{position:sticky;top:var(--head);z-index:5;gap:6px;flex-wrap:nowrap;background:var(--page);} .bar .btn{padding:4px 9px;white-space:nowrap;} #show{flex:1;width:auto;min-width:0;} .bar ~ .heads{top:calc(var(--head) + 56px);} .bar ~ .cal .day{scroll-margin-top:calc(var(--head) + 84px);} #save-bar{gap:2px 10px;padding:5px 12px;} #save-bar [role=status]{flex:1 1 90px;line-height:1.25;} #save-bar.bad [role=status]{flex-basis:100%;} #save-bar .link{flex:none;} #save-bar .btn{margin-left:auto;} .notes:not(:empty){padding-bottom:4px;} }
 @media (min-width:1000px){
   :root{--tabs:0px;}
   .only-wide{display:revert;} .only-phone{display:none;}
@@ -117,7 +116,7 @@ dialog.roomy{width:fit-content;min-width:min(420px,calc(100vw - 24px));max-width
   .cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));grid-template-rows:min-content;min-height:calc(100vh - var(--head) - 66px);background:var(--cell);border:solid var(--rule);border-width:0 0 1px 1px;}
   .cal .dow{display:block;background:var(--strip);color:var(--gold-pale);font-size:16px;padding:2px 8px;} .blank{display:block;background:var(--page);border:solid var(--rule);border-width:0 1px 0 0;}
   .day{grid-template:"d n p" auto "c c c" 1fr/auto minmax(0,1fr) auto;column-gap:8px;border:solid var(--rule);border-width:0 1px 1px 0;padding:1px 5px 4px;} .wd{display:none;} .day h3{font-size:19px;padding-top:2px;}
-  .notes{align-self:center;} .plus{align-self:start;width:28px;min-height:24px;} .cal .crew{grid-template-columns:1fr;gap:2px;align-content:start;} .cal .crew > div{gap:2px;} .cal .s{min-height:0;padding-block:0;line-height:1.28;}
+  .notes{align-self:center;} .cal .crew{grid-template-columns:1fr;gap:2px;align-content:start;} .cal .crew > div{gap:2px;} .cal .s{min-height:0;padding-block:0;line-height:1.28;}
   .soon{grid-template-columns:repeat(3,minmax(0,1fr));align-items:start;} .hours th,.hours td{height:30px;} .hours thead button{min-height:34px;} .hours .total{position:sticky;right:0;z-index:1;} .hours thead .total,.hours tfoot .total{z-index:3;}
 }
 @media (min-width:1280px){ /* a panel beside the month that is always there, like the filters of a shop, so nothing sits above the calendar */
@@ -175,3 +174,9 @@ b.clash{color:var(--red);} #off-who{flex:1 1 130px;min-width:0;max-width:300px;}
 }
 @media (max-width:999px){ .listing .buttons{gap:6px;} .listing .buttons .btn{padding:8px 4px;} .choices select{flex-basis:120px;} #list-who{order:-2;} #list-course{order:-1;} #list-when{flex-basis:100%;} }
 #out button{margin-right:20px;}
+
+/* Edit Schedule on a phone: the boxes of the sheet, big enough for a finger */
+@media (max-width:999px){
+  .cal.sheet{display:block;background:none;border:0;} .cal.sheet .crew{gap:5px;} .cal.sheet .crew > div{gap:4px;} .cal.sheet .box{height:42px;font-size:17px;} .cal.sheet .box:not(.full){background-color:var(--cell);} .cal.sheet .box.empty{border-color:var(--rule);} .cal.sheet .day.today{background:var(--gold-pale);}
+  .note-at{display:block;min-height:36px;text-align:left;} .note-at .note{min-height:30px;align-items:center;} .note-at.changed,.add-note.changed{outline:2px dashed var(--ink);outline-offset:-2px;} .add-note{grid-area:p;align-self:start;justify-self:start;min-height:40px;font-size:16px;} .find{outline:4px solid var(--red) !important;} .sheet .off b{color:var(--red);}
+}

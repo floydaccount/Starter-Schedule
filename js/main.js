@@ -10,7 +10,7 @@ import { alike, needsWord, tidy } from './typing-rules.js';
 import { checkPassword, forget, remember, remembered } from './sign-in.js';
 import { tool } from './tools.js';
 import { FIRST_YEAR, clock, isNow, isPhone, monthList, names, needing, now, short, ui } from './ui.js';
-import { changesForm, chosenHours, fixForm, hoursForm, moveEnd, nearForm, newForm, noteForm, othersThatDay } from './view-fix.js';
+import { changesForm, chosenHours, hoursForm, moveEnd, nearForm, newForm, noteForm, othersThatDay } from './view-fix.js';
 import { answer, closeUpload, isBusy, preview, publish, takeFile, undoUpload, up } from './upload.js';
 import { bar } from './view-bar.js';
 import { hoursView } from './view-hours.js';
@@ -122,7 +122,7 @@ function toDay(){ // the whole month is in view on a computer, so only a phone m
 ['wheel','touchmove','keydown'].forEach(e=>window.addEventListener(e,()=>{ ui.jump=false; },{passive:true}));
 
 // ---- questions. Nobody loses changes without being asked ----
-let after=null, fixing=null;
+let after=null;
 function open(html){ ask.innerHTML=html; ask.classList.toggle('roomy',html.startsWith('<div class="listing wide"')); if(!ask.open) ask.showModal(); }
 function leaving(then, stays){
   const n=changes(); if(!n || stays){ then(); return; }
@@ -163,25 +163,6 @@ function askClashes(){
   open(`<h2>${esc(short(copy.year,copy.month,c.day)+', '+c.course+' '+(c.note?'note':c.slot))}</h2><p>It is now <b>${esc(say(c.theirs))}</b>. You put <b>${esc(say(c.now))}</b>.</p><button class="btn" data-act="clash" data-use="theirs">Keep ${esc(say(c.theirs))}</button><button class="btn plain" data-act="clash" data-use="mine">Use ${esc(say(c.now))}</button>`);
 }
 
-// ---- fixing a shift. The website only changes with Save ----
-const picked=(id,option)=>$(id).selectedOptions[0].id===option;
-function fixRows(){ // shows only the questions that matter for what is chosen
-  const other=picked('fix-who','fix-someone'), busy=$('fix-who').value?othersThatDay(fixing,$('fix-who').value):[];
-  $('fix-new-row').hidden=!other; $('fix-time-row').hidden=!other && !$('fix-who').value; $('fix-other-row').hidden=$('fix-time-row').hidden || !picked('fix-time','fix-another');
-  $('fix-both-row').hidden=!busy.length; $('fix-both-say').textContent=busy.length?`Keep ${busy.map(e=>e.course+' '+e.slot).join(' and ')} too. Without this it becomes open.`:'';
-}
-function fixDone(){
-  const p=fixing, other=picked('fix-who','fix-someone'), name=(other?$('fix-new').value:$('fix-who').value).trim().replace(/\|/g,''), time=$('fix-time').value || chosenHours();
-  const say=(text,id)=>{ $('fix-say').textContent=text; $(id).focus(); };
-  if(other && !name) return say('Type the name first.','fix-new');
-  if(other) ui.fine.push(name); // asked about here, so not again when saving
-  const near=other?alike(name,names().filter(n=>n!==name)):[];
-  if(near.length && fixing.asked!==name){ fixing.asked=name; return say(`${near.join(' and ')} ${near.length===1?'is':'are'} already in the list. Press Done again if ${name} is someone else.`,'fix-new'); }
-  if(name && !$('fix-both').checked) othersThatDay(p,name).forEach(e=>setShift(p.day,e.course,e.slot,'',''));
-  setShift(p.day, p.course, p.slot, name, time);
-  ui.save=''; ask.close();
-}
-
 // ---- every tap: data-act names one of these ----
 const ACT={
   tab:d=>{ go(d.tab); read(); },
@@ -202,16 +183,16 @@ const ACT={
   offDiscard:()=>{ const n=offCount(); open(`<h2>Discard ${n===1?'this day':'these '+n+' days'}?</h2><p>Days off go back to what was saved before.</p><button class="btn" data-act="offDiscardAll">Discard ${n===1?'it':'them'}</button><button class="btn plain" data-act="closeAsk">Keep ${n===1?'it':'them'}</button>`); },
   offDiscardAll:()=>{ discardOff(); ui.off.save=''; ask.close(); },
   sort:d=>{ ui.sort={by:d.by, down:ui.sort.by===d.by?!ui.sort.down:d.by!=='name'}; draw(); },
-  fix:d=>{ fixing={day:Number(d.day), course:d.course, slot:d.slot}; open(fixForm(fixing)); fixRows(); $('fix-who').focus(); },
   notes:()=>{ startList('notes'); open(listForm()); },
   shifts:()=>{ startList('shifts'); open(listForm()); },
   print:()=>{ toPaper(); print(); },
   download:()=>toExcel(),
-  noteForm:()=>{ open(noteForm(ui.lastBox && ui.lastBox.day || ui.day || 1)); $('note-text').focus(); },
+  noteForm:d=>{ open(noteForm(Number(d.day) || ui.lastBox && ui.lastBox.day || ui.day || 1)); $('note-text').focus(); },
   putNote:d=>{ const c=noteChanges().find(x=>x.day===Number(d.day) && x.course===d.course); (c.course?[c.course]:['Links','Harbor']).forEach(k=>setNote(c.day,k,c.was)); draw(); if(changes()) open(changesForm()); else ask.close(); },
   nextOpen:()=>{ // the next day after the last one that was filled
     const all=needing(copy.year,copy.month), at=ui.lastBox, to=all.find(x=>at && x.day>at.day) || all[0]; if(!to) return;
-    const el=$(boxId({...to, slot:'Early'})); if(el) el.focus(); else ACT.fix({...to, slot:'Early'});
+    const box={...to, slot:'Early'}, el=$(boxId(box)); if(!el) return; if(!isPhone()){ el.focus(); return; }
+    ui.lastBox=box; el.scrollIntoView({block:'center'}); document.querySelectorAll('.find').forEach(x=>x.classList.remove('find')); el.classList.add('find');
   },
   pick:d=>typing.pick(d.name),
   useName:d=>{ // the name of someone new, or the one that was meant
@@ -269,9 +250,6 @@ const CHANGE={
   'list-when':v=>{ listed.year=v==='year'; again('list-when'); },
   'list-course':v=>{ listed.course=v; again('list-course'); },
   month:v=>{ const p=v.split('|'); if(p[1]) toMonth(Number(p[0]),p[1]); else toYear(Number(v)); },
-  'fix-slot':v=>{ const p=v.split('|'); Object.assign(fixing,{course:p[0], slot:p[1]}); open(fixForm(fixing)); fixRows(); $('fix-slot').focus(); },
-  'fix-who':()=>{ $('fix-both').checked=false; fixRows(); if(picked('fix-who','fix-someone')) $('fix-new').focus(); },
-  'fix-time':()=>{ fixRows(); if(picked('fix-time','fix-another')) $('from').focus(); },
   from:()=>moveEnd(),
   'note-day':v=>{ open(noteForm(Number(v))); $('note-text').focus(); },
   'off-who':v=>{ ui.offWho=v; draw(); },
@@ -289,7 +267,6 @@ const SUBMIT={
     }, ()=>say('No connection. Try again.')).finally(()=>{ go.disabled=false; });
   },
   'who-form':()=>{ ui.who=$('my-name').value; remember(ui.role,ui.who); go(ui.tab==='off'?'off':'my',true); read(); },
-  'fix-form':fixDone,
   'note-form':()=>{
     const text=tidy($('note-text').value); if(needsWord(text)){ $('note-say').textContent='Add a word, such as Opens 9:00.'; $('note-text').focus(); return; }
     changeNote(Number($('note-day').value),$('note-form').dataset.had,$('note-course').value,text); ask.close();

@@ -1,34 +1,13 @@
-// Fixing one shift, other hours, someone new, a course note, and the list of what is not saved yet. All are shown in the page's <dialog>.
-import { COURSES, SLOTS, dayOf, daysIn } from './data.js';
+// Other hours, someone new, a course note, and the list of what is not saved yet. All are shown in the page's <dialog>.
+import { COURSES, dayOf, daysIn } from './data.js';
 import { changeList, copy, noteChanges } from './edit.js';
 import { esc } from './escape.js';
 import { clockText, minutesOf, shiftFrom } from './typing-rules.js';
-import { OLD, dayNotes, hours, hoursMap, lately, names, notesOn, offOn, short, usualTimes } from './ui.js';
+import { dayNotes, notesOn, short } from './ui.js';
 
 const at=(day,course,slot)=>copy.shifts.find(e=>dayOf(e)===day && e.course===course && e.slot===slot);
 export const othersThatDay=(p,name)=>copy.shifts.filter(e=>e.name===name && dayOf(e)===p.day && !(e.course===p.course && e.slot===p.slot));
 const say=x=>x?x.name+' '+x.shift:'open';
-
-// p: {day, course, slot}. Without a course it is the first empty shift of the day
-export function fixForm(p){
-  const y=copy.year, m=copy.month;
-  if(!p.course) COURSES.forEach(c=>SLOTS.forEach(s=>{ if(!p.course && !at(p.day,c,s)) Object.assign(p,{course:c, slot:s}); }));
-  const e=at(p.day,p.course,p.slot), map=hoursMap(y,true), c=n=>(map[n]||{})[m], off=offOn(y,m,p.day), times=usualTimes(p), time=e?e.shift:times[0];
-  const everyone=[...new Set(names().concat(copy.shifts.map(x=>x.name)))].sort(), left=new Set(everyone), near=lately();
-  const group=(label,keep,extra)=>{
-    const list=everyone.filter(n=>left.has(n) && keep(n)); list.forEach(n=>left.delete(n)); if(extra===hours) list.sort((a,b)=>c(a).h-c(b).h || a.localeCompare(b));
-    return list.length?`<optgroup label="${esc(label)}"${label===OLD?' class="old"':''}>${list.map(n=>`<option value="${esc(n)}"${e && e.name===n?' selected':''}>${esc(n+(extra?', '+(extra===hours?hours(c(n)):extra(n)):''))}</option>`).join('')}</optgroup>`:'';
-  };
-  const asked=group('Asked for the day off',n=>off.includes(n)), busy=group('Working that day',n=>othersThatDay(p,n).length,n=>othersThatDay(p,n).map(x=>x.course+' '+x.slot).join(' and ')), free=group('Free, fewest hours first',n=>c(n),hours), old=group(OLD,n=>!near.has(n)), none=group('Free, no hours in '+m,()=>true);
-  return `<form id="fix-form" data-day="${p.day}"><h2>${esc(short(y,m,p.day))}</h2>
-  <label>Shift <select id="fix-slot">${COURSES.map(k=>SLOTS.map(s=>`<option value="${k}|${s}"${k===p.course && s===p.slot?' selected':''}>${k} ${s}</option>`).join('')).join('')}</select></label>
-  <label>Starter <select id="fix-who"><option value="">Open, nobody yet</option>${free+none+asked+busy+old}<option id="fix-someone" value="">Someone not listed…</option></select></label>
-  <label id="fix-new-row" hidden>Name <input id="fix-new" autocomplete="off"></label>
-  <label id="fix-both-row" class="tick" hidden><input type="checkbox" id="fix-both"> <span id="fix-both-say"></span></label>
-  <label id="fix-time-row">Time <select id="fix-time">${[...new Set([time].concat(times))].filter(Boolean).map(t=>`<option value="${esc(t)}"${t===time?' selected':''}>${esc(t)}</option>`).join('')}<option id="fix-another" value="">Another time…</option></select></label>
-  <div id="fix-other-row" hidden>${hoursRows(time)}</div>
-  <p id="fix-say" role="alert"></p><div class="buttons"><button class="btn">Done</button><button type="button" class="btn plain" data-act="closeAsk">Cancel</button></div></form>`;
-}
 
 // Two lists on the half hour, so only hours that exist can be chosen
 function hoursRows(shift){ const [from,to]=minutesOf(shift) || [420,900]; return `<label>Starts <select id="from">${halfHours(300,1080,from)}</select></label><label>Ends <select id="to">${halfHours(from+60,1320,to)}</select></label>`; }

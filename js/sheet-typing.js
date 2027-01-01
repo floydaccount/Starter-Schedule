@@ -4,7 +4,7 @@ import { COURSES, daysIn } from './data.js';
 import { changes, copy, setNote, setShift } from './edit.js';
 import { esc } from './escape.js';
 import { needsWord, pickTyped, tidy } from './typing-rules.js';
-import { OLD, hours, hoursMap, lately, names, offOn, ui, usualTimes } from './ui.js';
+import { LONG, OLD, hours, hoursMap, inARow, isPhone, lately, names, offOn, ui, usualTimes } from './ui.js';
 import { COLUMNS, aim, boxId, boxText, inBox } from './view-sheet.js';
 
 const $=id=>document.getElementById(id), isBox=el=>!!el && !!el.classList && el.classList.contains('box'), spot=el=>({day:Number(el.dataset.day), course:el.dataset.course, slot:el.dataset.slot});
@@ -23,10 +23,10 @@ function people(p){
 
 // The whole list is only made for the box someone is in
 function fill(el){
-  const p=spot(el), e=inBox(p), list=people(p), times=usualTimes(p), map=hoursMap(copy.year,true), h=n=>hours((map[n]||{})[copy.month]);
+  const p=spot(el), e=inBox(p), list=people(p), times=usualTimes(p), map=hoursMap(copy.year,true), h=n=>{ const r=inARow(n,copy.year,copy.month,p.day); return [hours((map[n]||{})[copy.month]),r>=LONG?r+' days in a row':''].filter(Boolean).join(', '); };
   const option=(value,text,more)=>`<option value="${esc(value)}"${more||''}>${esc(text)}</option>`, group=(label,inside)=>inside?`<optgroup label="${esc(label)}"${label===OLD?' class="old"':''}>${inside}</optgroup>`:'';
   const those=(g,label)=>group(label,list.filter(x=>x.group===g && !(e && x.name===e.name)).map(x=>option(x.name+'|'+times[0], x.name+(x.why?', '+x.why:h(x.name)?', '+h(x.name):''), g==='busy'?' disabled':'')).join(''));
-  el.innerHTML=option('','Nobody')+(e?option(e.name+'|'+(e.shift||''),boxText(e))+group('Hours for '+e.name,times.filter(t=>t!==e.shift).map(t=>option(e.name+'|'+t,e.name+' '+t)).join('')+option('?hours','Other hours…')):'')
+  el.innerHTML=option('',{need:'Open',closed:'Closed'}[el.dataset.bare] || 'Nobody')+(e?option(e.name+'|'+(e.shift||''),boxText(e))+group('Hours for '+e.name,times.filter(t=>t!==e.shift).map(t=>option(e.name+'|'+t,e.name+' '+t)).join('')+option('?hours','Other hours…')):'')
     +those('free','Free that day')+those('off','Asked for the day off')+those('busy','Already working')+those('other',OLD)+group('Not in the list',option('?new','Add someone new…'));
   el.value=e?e.name+'|'+(e.shift||''):''; look(el);
 }
@@ -38,7 +38,7 @@ function show(el, e){ // what was typed, before it goes in the schedule
   o.textContent=boxText(e); el.value=value; look(el);
 }
 function say(el, text){ // over the note of that day, until the box is left
-  const row=el.closest('tr').querySelector('.noted'), old=row.querySelector('.tell'); if(old) old.remove();
+  const row=el.closest('tr') && el.closest('tr').querySelector('.noted'); if(!row) return; const old=row.querySelector('.tell'); if(old) old.remove();
   if(text){ const b=document.createElement('b'); b.className='tell'; b.setAttribute('role','alert'); b.textContent=text; row.prepend(b); }
 }
 
@@ -66,7 +66,7 @@ function next(p, down, across, on){
   if(on && down && day>last){ day=1; col++; } if(on && down && day<1){ day=last; col--; }
   return day<1 || day>last || col<0 || col>3?null:{day, ...COLUMNS[col]};
 }
-const focusOn=p=>{ const el=p && $(boxId(p)); if(el) el.focus(); };
+const focusOn=p=>{ const el=p && $(boxId(p)); if(el && !isPhone()) el.focus(); }; // on a phone that could open the list again
 const isOpenList=el=>{ try { return el.matches(':open'); } catch(e){ return false; } }; // then the keys belong to the list
 
 export function startTyping(draw, save, tick, ask){ // ask(what, place): 'hours' or 'new'
@@ -82,7 +82,7 @@ export function startTyping(draw, save, tick, ask){ // ask(what, place): 'hours'
     const p=spot(el), was=inBox(p) || null; fill(el); ui.typing=true; if(!typed){ bad=false; say(el,''); return; }
     const e=pickTyped(typed, people(p), usualTimes(p), was); bad=!!e.no; say(el,e.no || ''); if(!bad) show(el,e);
   };
-  document.addEventListener('pointerdown',()=>{ pressed=true; },true);
+  document.addEventListener('pointerdown',e=>{ pressed=true; if(e.pointerType!=='mouse' && isBox(e.target) && e.target!==document.activeElement && ready(e.target)) fill(e.target); },true); // a phone may open the list before the box is entered
   ['pointerup','pointercancel'].forEach(k=>document.addEventListener(k,()=>{ pressed=false; if(waiting){ waiting=false; setTimeout(draw); } },true));
   document.addEventListener('mousedown',e=>{
     const el=e.target;
@@ -126,7 +126,7 @@ export function startTyping(draw, save, tick, ask){ // ask(what, place): 'hours'
   document.addEventListener('change',e=>{ // chosen in the open list
     const el=e.target; if(!isBox(el)) return; const p=spot(el), what=el.value; pressed=false; waiting=false; typed=''; bad=false;
     if(what[0]==='?'){ reset(el); ask(what.slice(1),p); return; }
-    take(el); draw();
+    take(el); if(isPhone()) el.blur(); draw();
   });
   document.addEventListener('keydown',e=>{
     const el=e.target, ctrl=e.ctrlKey || e.metaKey, key=e.key.toLowerCase();

@@ -66,6 +66,12 @@ export const OLD='No shifts in the last 30 days';
 export function lately(){
   const t=now(), from=dateOf(t.year,t.month,t.day)-30*864e5, out=new Set(); [-1,0,1].forEach(i=>yearShifts(t.year+i,true).forEach(e=>{ if(dateOf(t.year+i,e.month,dayOf(e))>=from) out.add(e.name); })); return out;
 }
+// How many days in a row someone works when they work this day too, across the turn of a month. Three has never happened so far
+export const LONG=3;
+export function inARow(name, y, m, d){
+  const works=at=>yearShifts(at.getFullYear(),true).some(e=>e.name===name && e.month===MONTHS[at.getMonth()] && dayOf(e)===at.getDate()); let n=1;
+  [-1,1].forEach(step=>{ for(let i=step;works(new Date(y,MONTHS.indexOf(m),d+i));i+=step) n++; }); return n;
+}
 // The notes of one day
 export const notesOn=(y,m,d,mine)=>notesOf(y,m,mine).filter(n=>Number(n.day)===d);
 // A note such as "Harbor Closed" means nobody is needed there. "Harbor Closed 10:00" is only part of the day
@@ -115,18 +121,15 @@ export function noteLines(list){
 }
 
 // Who works on one day: Links first, then Harbor, a line for each shift. "o" can hold who (names that stand out, the others fade),
-// changed (["4,Links,Early"]), edit (every line is a button), ready (the buttons work) and noOpen (the list isn't everyone that day)
+// changed (["4,Links,Early"]) and noOpen (the list isn't everyone that day)
 export function crew(list, y, m, d, o){
-  const anyone=monthShifts(y,m,o.edit).length>0;
+  const anyone=monthShifts(y,m).length>0;
   return '<div class="crew">'+COURSES.map(c=>`<div>`+SLOTS.map(s=>{
     const here=list.filter(e=>e.course===c && e.slot===s), changed=(o.changed||[]).includes([d,c,s].join());
-    const line=(cls,inside,say)=>{
-      const all=`s ${c.toLowerCase()} ${cls}${changed?' changed':''}`;
-      return o.edit?`<button class="${all}" data-act="fix" data-day="${d}" data-course="${c}" data-slot="${s}" aria-label="${esc(short(y,m,d)+', '+c+' '+s+', '+say)}"${o.ready?'':' disabled'}>${inside}</button>`:`<p class="${all}"><span class="sr">${c} ${s}</span>${inside}</p>`;
-    };
-    if(here.length) return here.map(e=>line(o.who && o.who.length?(o.who.includes(e.name)?'me':'dim'):'',`<b>${esc(e.name)}</b><span>${esc(e.shift||'?')}</span>`,e.name+' '+e.shift)).join('');
+    const line=(cls,inside)=>`<p class="s ${c.toLowerCase()} ${cls}${changed?' changed':''}"><span class="sr">${c} ${s}</span>${inside}</p>`;
+    if(here.length) return here.map(e=>line(o.who && o.who.length?(o.who.includes(e.name)?'me':'dim'):'',`<b>${esc(e.name)}</b><span>${esc(e.shift||'?')}</span>`)).join('');
     // A course with nobody needs someone. An empty early or late one next to a filled one is normal, so nothing is said about it
-    return anyone && !o.noOpen && !isPast(y,m,d) && (changed || (s===SLOTS[0] && !list.some(e=>e.course===c) && !closedOn(y,m,d,c,o.edit)))?line('open','<b>Open</b>','open'):'';
+    return anyone && !o.noOpen && !isPast(y,m,d) && (changed || (s===SLOTS[0] && !list.some(e=>e.course===c) && !closedOn(y,m,d,c)))?line('open','<b>Open</b>'):'';
   }).join('')+'</div>').join('')+'</div>';
 }
 

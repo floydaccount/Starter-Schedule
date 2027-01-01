@@ -1,6 +1,7 @@
 // Checks on the files as committed, with nothing to install. Run from the top of the repo: node --test tests/
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 
@@ -17,6 +18,11 @@ test('every module is in the import map, and nothing else is', () => {
   const wanted = modules.filter(f => f !== 'js/main.js').map(f => './' + f);
   assert.deepEqual(Object.keys(importMap).sort(), wanted);
   for (const [name, address] of Object.entries(importMap)) assert.equal(address.split('?')[0], name);
+});
+
+test('every module can be read by a browser', () => { // one typing mistake in main.js and the page stays empty
+  const script = `const vm = require('vm'), fs = require('fs'); for (const f of process.argv.slice(1)) new vm.SourceTextModule(fs.readFileSync(f, 'utf8'), { identifier: f });`;
+  execFileSync(process.execPath, ['--no-warnings', '--experimental-vm-modules', '-e', script, '--', ...modules], { cwd: root, stdio: ['ignore', 'ignore', 'pipe'] });
 });
 
 test('every file is loaded with the current version', () => {
