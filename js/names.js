@@ -115,7 +115,7 @@ function nmSave(){
   upStart(NM,'Saving the names… Please keep this page open.',true);
   upPost(Object.assign({action:'saveNames'},NM.sent)).then(function(data){
     if(data.status==='success') nmSaved('');
-    else if(data.code==='PARTIAL') nmPartlySaved();
+    else if(data.code==='PARTIAL') nmPartly('The save stopped partway','A name may be changed in some months and not in others. Press Undo to put the old names back. Then you can save again.');
     else if(data.code==='CHANGED') nmLookAgain(data);
     else if(data.code==='INVALID') nmPreview(upReason(data,'Nothing was saved.'));
     else if(UP_NOT_SAVED.indexOf(data.code)>=0) upRefused(NM,data,'Nothing was saved.');
@@ -128,7 +128,7 @@ function nmUndo(){
   upStart(NM,'Putting the names back the way they were…',true);
   upPost({action:'undoNames'}).then(function(data){
     if(data.status==='success') nmUndone(data,'');
-    else if(data.code==='PARTIAL') nmPartlySaved();
+    else if(data.code==='PARTIAL') nmPartly('The undo stopped partway','Some names may be back and others not. Press Undo again to finish.');
     else if(data.code==='NO_BACKUP') nmLook(upReason(data,'Nothing was changed.'));
     else if(UP_NOT_SAVED.indexOf(data.code)>=0) upRefused(NM,data,'Nothing was changed.');
     else nmCheckUndone('Something went wrong on the website.',UP_CHECK_NOW);
@@ -154,13 +154,11 @@ function nmUndone(data,checked){
   nmFinished('Undone.',{undone:true, heading:'Undone', lines:lines, more:'Look at the Names Again'},new Map());
 }
 
-// The save stopped partway and the script could not put the old names back. The answers stay, so doing it again finishes the job.
-function nmPartlySaved(){
-  nmFinished('',null,new Map(),'The save stopped partway, so a name may be changed in some months and not in others. Check the names below, then save again to finish.');
-}
+// Saving again over a half-saved change would mean that Undo can't bring everything back, so Undo comes first. The answers stay
+function nmPartly(heading,line){ nmFinished('',{stopped:true, heading:heading, lines:[line], canUndo:true, more:'Look at the Names Again', undoHint:'Undo puts the old names back.'},new Map()); }
 
 // Makes the rest of the page use the new names, then shows how it went
-function nmFinished(message,done,renamed,notice){
+function nmFinished(message,done,renamed){
   var loaded=!!state.schedLoad || !!NM.reload;
   state.schedLoad=null; state.schedAssignments={}; // so the Scheduler can't save the old names back
   if(!UP.done && !UP.partial){ UP.preview=null; UP.answers={}; } // an upload preview from before may show an old name
@@ -170,7 +168,6 @@ function nmFinished(message,done,renamed,notice){
     upById('sched-cal-view').innerHTML=loaded?'<div class="empty">Loading...</div>':'';
     if(loaded) NM.reload=Promise.resolve();
     NM.unsure=null; NM.askPassword=false;
-    if(notice){ nmLook(notice); return; }
     if(!read) done.lines.push('The lists of names on this page could not be updated. Reload the page to see the new names in them.');
     NM.done=done; NM.preview=null; NM.review=null;
     upStop(NM,'','');

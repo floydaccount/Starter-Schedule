@@ -1,9 +1,12 @@
-// Reads and writes that go to the Apps Script as JSONP. (Uploads use POST: see upload-request.js.)
+// Every request to the Apps Script, apart from uploads and names (see up-screen.js). Saving a whole month is too long for a web
+// address, so that is a POST. Everything else is JSONP.
 import { BACKEND_URL } from './config.js';
 import { state } from './state.js';
 
-// ALL API calls go directly to Apps Script via JSONP — no Cloudflare Worker needed
+var POSTED=['saveMonth','undoMonth'], POST_TIMEOUT=150000; // the script may have to wait for somebody else's save
+
 export function apiCall(params){
+  if(params && POSTED.indexOf(params.action)>=0) return post(params);
   return new Promise(function(resolve, reject){
     var cbName = 'cb_' + Date.now() + '_' + Math.floor(Math.random()*100000);
     var url = BACKEND_URL + '?callback=' + encodeURIComponent(cbName);
@@ -19,6 +22,13 @@ export function apiCall(params){
     script.src = url;
     document.head.appendChild(script);
   });
+}
+
+function post(body){
+  var stop=new AbortController(), timer=setTimeout(function(){ stop.abort(); }, POST_TIMEOUT);
+  function done(){ clearTimeout(timer); state.schedulesRead={}; }
+  return fetch(BACKEND_URL,{method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body:JSON.stringify(body), signal:stop.signal})
+    .then(function(r){ return r.json(); }).then(function(data){ done(); return data; }, function(err){ done(); throw err; });
 }
 
 // Legacy aliases (kept for any other code that calls these directly)

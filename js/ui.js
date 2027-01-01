@@ -13,8 +13,7 @@ export const ui={
   box:null, lastBox:null, typing:false, // Edit Schedule: the box someone is in, the last one, and whether something is being chosen in it
   drawing:false, stale:false,     // stale: the screen wasn't drawn because of that
   fine:[],                        // new names the scheduler said are right
-  left:0,                         // course notes still to be saved
-  offline:false, save:'', savedAt:0, savedMonth:'', clash:[]
+  offline:false, save:'', why:'', savedAt:0, savedMonth:'', clash:[]
 };
 
 // The same widths as in css/site.css: a phone, and a screen with room for a panel beside the month

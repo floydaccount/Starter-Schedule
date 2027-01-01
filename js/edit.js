@@ -2,8 +2,10 @@
 import { apiCall } from './backend.js';
 import { COURSES, MONTHS, dayOf, everythingChanged, fetchNow, inOrder, sameNotesCopy, sameYearCopy } from './data.js';
 
-export const copy = { year:0, month:'', shifts:null, base:'', notes:{}, notesBase:{}, saving:false, half:false }; // notes: {"19|Harbor": text}
-// half: a save of ours broke off, so the website no longer matches "base"
+export const copy = { year:0, month:'', there:null, shifts:null, base:'', notes:{}, notesBase:{}, saving:false }; // notes: {"19|Harbor": text}
+// there: the month row for row as the script gave it, {shifts, notes}, where only the date became a day number. It goes along with a save, and the
+// script saves nothing when the Sheet no longer matches it. "base" and "notesBase" are the same month tidied for the screen, so never send those.
+var saved=null; // the last save, for Undo: {year, month, before, after}, in the form of "there"
 
 function text(list){ return list.map(function(e){ return [dayOf(e),e.course,e.slot,e.name,e.shift||''].join('|'); }).sort().join('\n'); }
 export function isOpen(year, month){ return !!copy.shifts && copy.year===year && copy.month===month; }
@@ -21,9 +23,9 @@ function read(lines){
   lines.split('\n').filter(Boolean).forEach(function(l){ var p=l.split('|'); out[p.slice(0,3).join('|')]={name:p[3], shift:p[4]}; });
   return out;
 }
-function noteMap(list, month){
+function noteMap(list){
   var out={};
-  list.forEach(function(n){ var k=Number(n.day)+'|'+n.course, t=String(n.note||'').trim(); if(n.month===month && t && out[k]!==t) out[k]=out[k]?out[k]+'; '+t:t; });
+  list.forEach(function(n){ var k=Number(n.day)+'|'+n.course, t=String(n.note||'').trim(); if(t && out[k]!==t) out[k]=out[k]?out[k]+'; '+t:t; });
   return out;
 }
 function changedNotes(){ // the keys
@@ -63,21 +65,24 @@ var asked=0; // counts openings, so a slow answer for a month left behind is ign
 export function openMonth(year, month, dropMine){
   var mine=++asked;
   return Promise.all([fetchNow('month|'+year+'|'+month, true), fetchNow('notes|'+year, true)]).then(function(got){
-    var list=got[0]; if(mine!==asked) return null;
+    if(mine!==asked) return null;
     if(!dropMine && isOpen(year,month) && changes()) return copy; // changed while this was on its way: Save compares it again
-    copy.year=year; copy.month=month; copy.saving=false; copy.half=false;
-    copy.shifts=list.filter(function(e){ return e.name; }).map(function(e){ return {date:e.date, course:e.course, slot:e.slot, name:String(e.name), shift:String(e.shift||'')}; });
-    copy.base=text(copy.shifts); copy.notes=noteMap(got[1],month); copy.notesBase=Object.assign({}, copy.notes);
+    copy.saving=false; show(year, month, rows(got, month));
     return copy;
   });
 }
-// Back to what the website has. Right away from the copy these changes were made on, then openMonth reads the newest
-export function discardChanges(){
-  var was=read(copy.base);
-  copy.shifts=Object.keys(was).map(function(k){ var p=k.split('|'); return {date:copy.month.substring(0,3)+' '+p[0], course:p[1], slot:p[2], name:was[k].name, shift:was[k].shift}; });
-  copy.notes=Object.assign({}, copy.notesBase);
+function rows(got, month){ // got: the answers of getSchedule and getCourseNotes
+  return {shifts:got[0].map(function(e){ return {day:dayOf(e), course:e.course, slot:e.slot, name:e.name, shift:e.shift}; }),
+    notes:got[1].filter(function(n){ return n.month===month; }).map(function(n){ return {day:n.day, course:n.course, note:n.note}; })};
 }
-export function closeMonth(){ copy.shifts=null; copy.base=''; copy.notes={}; copy.notesBase={}; }
+function dated(month, list){ return list.filter(function(e){ return e.name; }).map(function(e){ return {date:month.substring(0,3)+' '+e.day, course:e.course, slot:e.slot, name:String(e.name), shift:String(e.shift||'')}; }); }
+function show(year, month, there){
+  copy.year=year; copy.month=month; copy.there=there; copy.shifts=dated(month, there.shifts); copy.base=text(copy.shifts);
+  copy.notes=noteMap(there.notes); copy.notesBase=Object.assign({}, copy.notes);
+}
+// Back to what the website has. Right away from the copy these changes were made on, then openMonth reads the newest
+export function discardChanges(){ show(copy.year, copy.month, copy.there); }
+export function closeMonth(){ copy.there=null; copy.shifts=null; copy.base=''; copy.notes={}; copy.notesBase={}; }
 
 // name '' leaves the shift open
 export function setShift(day, course, slot, name, shift){
@@ -85,42 +90,46 @@ export function setShift(day, course, slot, name, shift){
   if(name) copy.shifts.push({date:copy.month.substring(0,3)+' '+day, course:course, slot:slot, name:name, shift:shift||''});
 }
 
-// Resolves when saved. Rejects with .code: OLD_COPY (nothing was sent), NOT_SENT (nothing was changed), UNSURE (the month may be half saved)
-// or NOTES (the shifts are saved, but not every course note). "tell" is called with the number of notes still to go.
-export function saveMonth(tell){
-  var year=copy.year, month=copy.month, now=copy.shifts.slice().sort(function(a,b){ return dayOf(a)-dayOf(b) || inOrder(a,b); });
-  var shifts=copy.half || changeList().length>0, notes=changedNotes();
-  function fail(code){ return function(e){ copy.saving=false; if(e && e.code) throw e; var err=new Error(code); err.code=code; throw err; }; }
-  copy.saving=true;
-  return Promise.all([shifts?fetchNow('month|'+year+'|'+month, true):null, notes.length?fetchNow('notes|'+year, true):null]).catch(fail('NOT_SENT')).then(function(got){
-    if(shifts && !copy.half && text(got[0].filter(function(e){ return e.name; }))!==copy.base) fail('OLD_COPY')();
-    var there=notes.length?noteMap(got[1],month):{}, theirs=function(k){ return there[k]||''; };
-    if(notes.some(function(k){ return theirs(k)!==(copy.notesBase[k]||'') && theirs(k)!==(copy.notes[k]||''); })) fail('OLD_COPY')();
-    notes=notes.filter(function(k){ if(theirs(k)!==(copy.notes[k]||'')) return true; copy.notesBase[k]=copy.notes[k]||''; return false; }); // it is there already, so an earlier try did arrive
-    return shifts?saveShifts():null;
-  }).then(function(){
-    // One at a time. Each one replaces the note of that day and course, so sending it again does no harm
-    return notes.reduce(function(before, k, i){
-      return before.then(function(){
-        if(tell) tell(notes.length-i);
-        var p=k.split('|'); return apiCall({action:'saveCourseNote', month:month, day:p[0], course:p[1], note:copy.notes[k]||'', year:year}).then(must);
-      }).then(function(){ copy.notesBase[k]=copy.notes[k]||''; });
-    }, Promise.resolve()).then(keepNotes, function(e){ keepNotes(); fail('NOTES')(e); });
-  }).then(function(){ copy.saving=false; });
-
-  function keepNotes(){ if(notes.length){ everythingChanged(); sameNotesCopy(year, month, Object.keys(copy.notesBase).filter(function(k){ return copy.notesBase[k]; }).map(function(k){ var p=k.split('|'); return {month:month, day:Number(p[0]), course:p[1], note:copy.notesBase[k], year:year}; })); } }
-  function saveShifts(){
-    copy.half=true;
-    return apiCall({action:'clearMonth', month:month, year:year}).then(must).catch(fail('UNSURE')).then(function(){
-      var parts=[]; for(var i=0;i<now.length;i+=50) parts.push(now.slice(i,i+50));
-      return parts.reduce(function(before, part){
-        return before.then(function(){ return apiCall({action:'appendEntries', month:month, entries:JSON.stringify(part), year:year}).then(must); });
-      }, Promise.resolve()).catch(fail('UNSURE'));
-    }).then(function(){
-      everythingChanged(); sameYearCopy(year, month, now);
-      copy.shifts=now; copy.base=text(now); copy.half=false;
-    });
-  }
+// The whole month as it should become: what the website has, with only the changed shifts and notes replaced
+function wanted(){
+  var mine=changeList(), spots={}, notes={}, spot=function(e){ return [e.day,e.course,e.slot].join('|'); };
+  mine.forEach(function(c){ spots[spot(c)]=1; }); changedNotes().forEach(function(k){ notes[k]=1; });
+  return {shifts:copy.there.shifts.filter(function(e){ return !spots[spot(e)]; }).concat(mine.filter(function(c){ return c.now; }).map(function(c){ return {day:c.day, course:c.course, slot:c.slot, name:c.now.name, shift:c.now.shift}; })),
+    notes:copy.there.notes.filter(function(n){ return !notes[n.day+'|'+n.course]; }).concat(Object.keys(notes).filter(function(k){ return copy.notes[k]; }).map(function(k){ var p=k.split('|'); return {day:Number(p[0]), course:p[1], note:copy.notes[k]}; }))};
 }
-function must(data){ if(!data || data.status!=='success') throw new Error('refused'); }
+function same(a, b){ var t=function(x){ return JSON.stringify([x.shifts.map(function(e){ return [e.day,e.course,e.slot,e.name,e.shift].join('|'); }).sort(), x.notes.map(function(n){ return [n.day,n.course,n.note].join('|'); }).sort()]); }; return t(a)===t(b); }
+
+// The script does all of it or nothing. Rejects with the script's .code and .message, or NOT_SENT (nothing was sent) or UNSURE (no answer came back)
+function ask(body){
+  function fail(code, message){ var e=new Error(message || code); e.code=code; throw e; }
+  if(navigator.onLine===false) return Promise.reject(Object.assign(new Error('NOT_SENT'), {code:'NOT_SENT'}));
+  return apiCall(body).then(function(data){ if(!data || data.status!=='success') fail(data && data.code || 'UNSURE', data && data.message); return data; }, function(){ fail('UNSURE'); });
+}
+function everyoneSees(year, month, there){
+  everythingChanged(); sameYearCopy(year, month, dated(month, there.shifts));
+  sameNotesCopy(year, month, there.notes.map(function(n){ return Object.assign({month:month, year:year}, n); }));
+}
+
+// The month's shifts and course notes, in one request. "people" are the new names in it. CHANGED: somebody else saved this month in the
+// meantime. After UNSURE the same request can be sent again: the script sees when it is there already
+export function saveMonth(people){
+  var year=copy.year, month=copy.month, before=copy.there, after=wanted();
+  copy.saving=true;
+  return ask({action:'saveMonth', year:year, month:month, base:before, shifts:after.shifts, notes:after.notes, newStarters:people}).then(function(){
+    copy.saving=false; show(year, month, after); saved={year:year, month:month, before:before, after:after}; everyoneSees(year, month, after);
+  }, function(e){ copy.saving=false; throw e; });
+}
+
+export function canUndo(){ return !!saved; }
+export function forgetSave(){ saved=null; }
+// Puts the month back to how it was before the last save. CHANGED: it isn't the month that was saved any more. NO_BACKUP: it was uploaded since
+export function undoSave(){
+  var s=saved; copy.saving=true;
+  return ask({action:'undoMonth', year:s.year, month:s.month, base:s.after}).catch(function(e){
+    if(e.code!=='CHANGED' && e.code!=='UNSURE') throw e; // otherwise an earlier try may have arrived, so look
+    return Promise.all([fetchNow('month|'+s.year+'|'+s.month, true), fetchNow('notes|'+s.year, true)]).then(function(got){ return same(rows(got, s.month), s.before); }, function(){ return false; }).then(function(back){ if(!back) throw e; });
+  }).then(function(){
+    copy.saving=false; saved=null; if(isOpen(s.year, s.month)) show(s.year, s.month, s.before); everyoneSees(s.year, s.month, s.before);
+  }, function(e){ copy.saving=false; if(e.code==='CHANGED' || e.code==='NO_BACKUP') saved=null; throw e; });
+}
 export function monthAfter(year, month, by){ var i=year*12+MONTHS.indexOf(month)+by; return {year:Math.floor(i/12), month:MONTHS[((i%12)+12)%12]}; }

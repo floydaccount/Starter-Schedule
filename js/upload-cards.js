@@ -4,8 +4,8 @@ import { UP, upQuestions, upTitle } from './upload-state.js';
 
 // How it went, used by Clean Up Names too. "done" has the wording, and "press" what each button does: {see, undo, more}.
 export function upDoneCard(done,press){
-  var card=upEl('div','up-card up-done'), row=upEl('div','up-row');
-  card.appendChild(upEl('h2','',(done.undone?'↩ ':'✓ ')+done.heading));
+  var card=upEl('div','up-card '+(done.stopped?'up-problems':'up-done')), row=upEl('div','up-row');
+  card.appendChild(upEl('h2','',(done.stopped?'':done.undone?'↩ ':'✓ ')+done.heading));
   done.lines.forEach(function(t){ var line=upEl('p','',t); line.style.marginBottom='10px'; card.appendChild(line); });
   if(press.see){ var see=upEl('button','up-btn','See '+done.title); see.onclick=press.see; row.appendChild(see); }
   if(done.canUndo){

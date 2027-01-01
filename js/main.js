@@ -1,6 +1,6 @@
 // The page starts here. Draws the screen for where the person is, reads what it needs, and handles every tap.
 import { everythingChanged, fetchNow, isReading, known } from './data.js';
-import { changeList, changes, closeMonth, copy, discardChanges, isOpen, moveToNew, noteChanges, openMonth, saveMonth, setNote, setShift } from './edit.js';
+import { canUndo, changeList, changes, closeMonth, copy, discardChanges, forgetSave, isOpen, moveToNew, noteChanges, openMonth, saveMonth, setNote, setShift, undoSave } from './edit.js';
 import { esc } from './escape.js';
 import { changeNote, forgetUndo, startTyping } from './sheet-typing.js';
 import { alike, needsWord, tidy } from './typing-rules.js';
@@ -58,17 +58,22 @@ function drawStatus(){
   put('status',ui.offline?`<span>No connection.${esc(old)}</span> <button class="link" data-act="retry">Try again</button>`:'Checking for changes…');
 }
 function drawSave(){
-  const n=changes(), m=copy.month, still=n===1?'Your change is still here.':`Your ${n} changes are still here.`, failed=/^[A-Z]/.test(ui.save);
-  const say={
-    saving:`Saving ${m}… keep this page open.${ui.left?` ${ui.left===1?'1 course note':ui.left+' course notes'} to go.`:''}`, saved:`${ui.savedMonth} saved at ${clock(ui.savedAt)}. Everyone sees it now.`,
-    NOT_SENT:`Not saved. No connection. ${still}`, UNSURE:`It isn’t certain that all of ${m} was saved. ${still} Save again.`,
-    NOTES:`Not every course note was saved. ${still} Try again.`,
-    OLD_COPY:`Not saved. ${m} was changed after you opened it. ${still}`
+  const n=changes(), m=copy.month, still=n===1?'Your change is still here.':`Your ${n} changes are still here.`, failed=/^(undo )?[A-Z]/.test(ui.save);
+  const was=ui.savedMonth, say={
+    saving:`Saving ${m}… keep this page open.`, saved:`${was} saved at ${clock(ui.savedAt)}. Everyone sees it now.`,
+    NOT_SENT:`Not saved. No connection. ${still}`, UNSURE:`The website didn’t answer, so it isn’t certain that ${m} was saved. ${still} Try again.`,
+    BUSY:`Not saved. Someone else is saving right now. ${still} Try again in a minute.`, CHANGED:`Not saved. ${m} was changed after you opened it. ${still}`,
+    INVALID:`${/nothing (was|has been) saved/i.test(ui.why)?'':'Not saved. '}${ui.why} ${still}`, PARTIAL:`The save stopped partway, so ${m} may be mixed up on the website. ${still} Try again.`,
+    'undo saving':`Putting ${was} back… keep this page open.`, 'undo saved':`${was} is back to how it was before that save. Everyone sees it now.`,
+    'undo NOT_SENT':'Not undone. No connection.', 'undo UNSURE':`The website didn’t answer, so it isn’t certain that ${was} was put back. Try again.`,
+    'undo BUSY':'Not undone. Someone else is saving right now. Try again in a minute.', 'undo CHANGED':`Not undone. ${was} was changed by someone else after that save.`,
+    'undo NO_BACKUP':`Not undone. ${was} was uploaded after that save.`, 'undo PARTIAL':`The undo stopped partway, so ${was} may be mixed up on the website. Try again.`
   }[ui.save] || (n?(n===1?'1 change':n+' changes')+' not saved':'');
-  const discard=copy.half?'':'<button class="link" data-act="discard">Discard changes</button>'; // half saved: the website needs the rest first
-  const bar=$('save-bar'); bar.hidden=!say; bar.className=ui.save==='saved'?'good':failed?'bad':'';
-  put('save-bar',`<span role="status">${esc(say)}</span>`+(!n || ui.save==='saving'?'':ui.save==='OLD_COPY'?`${discard}<button class="btn" data-act="moveToNew">Put my changes on the new ${m}</button>`
-    :`<button class="link" data-act="seeChanges">See changes</button>${discard}<button class="btn" data-act="save">${failed?'Try again':'Save '+m}</button>`));
+  const undoing=ui.save.startsWith('undo '), busy=/saving$/.test(ui.save), good=/saved$/.test(ui.save), link=(act,text)=>`<button class="link" data-act="${act}">${text}</button>`;
+  const bar=$('save-bar'); bar.hidden=!say; bar.className=good?'good':failed?'bad':'';
+  put('save-bar',`<span role="status">${esc(say)}</span>`+(busy || !say?'':good || undoing?(canUndo()?good?link('undoSave','Undo'):'<button class="btn" data-act="undoNow">Try again</button>':'')+link('closeBar','Close')
+    :ui.save==='CHANGED'?`${link('discard','Discard changes')}<button class="btn" data-act="moveToNew">Put my changes on the new ${m}</button>`
+    :`${link('seeChanges','See changes')}${link('discard','Discard changes')}<button class="btn" data-act="save">${failed?'Try again':'Save '+m}</button>`));
   document.body.classList.toggle('has-bar',!bar.hidden);
 }
 
@@ -91,7 +96,7 @@ function toMonth(year, month){
   leaving(()=>{
     if(copy.shifts && !isOpen(year,month)) closeMonth();
     Object.assign(ui,{year:year, month:month, day:isNow(year,month)?now().day:1, jump:ui.tab==='schedule' || ui.tab==='edit'});
-    if(ui.save!=='saved') ui.save='';
+    if(!/saved$/.test(ui.save)) ui.save='';
     if(ui.tab!=='my') scrollTo(0,0);
     read();
   }, isOpen(year,month));
@@ -130,9 +135,11 @@ function save(then, sure){
   const odd=sure?[]:[...new Set(changeList().map(c=>c.day))].flatMap(d=>doubts(d).map(x=>short(copy.year,copy.month,d)+': '+x+'.'));
   if(odd.length){ open(`<h2>Is this right?</h2><p>${odd.map(esc).join('<br>')}</p><div class="buttons"><button class="btn" data-act="closeAsk">Go back</button><button class="btn plain" data-act="saveAnyway">Save it</button></div>`); return; }
   if(!copy.shifts.length && changeList().length && !confirm(`${copy.month} would have no shifts at all. Save it empty?`)) return;
-  ui.save='saving'; ui.left=0; draw();
-  saveMonth(n=>{ ui.left=n; drawSave(); }).then(()=>{ Object.assign(ui,{save:'saved', savedAt:Date.now(), savedMonth:copy.month}); draw(); if(then) then(); }, e=>{ ui.save=e.code||'UNSURE'; draw(); });
+  const listed=new Set((known('roster')||{value:[]}).value), people=[...new Set(copy.shifts.map(e=>e.name))].filter(x=>ui.fine.includes(x) && !listed.has(x)); // the Starters tab gets these, so the next upload knows them
+  ui.save='saving'; draw();
+  saveMonth(people).then(()=>{ Object.assign(ui,{save:'saved', savedAt:Date.now(), savedMonth:copy.month}); draw(); if(then) then(); }, e=>{ ui.save=codeOf(e.code); ui.why=e.message; draw(); });
 }
+const CODES=['NOT_SENT','BUSY','CHANGED','INVALID','PARTIAL','NO_BACKUP'], codeOf=c=>CODES.includes(c)?c:'UNSURE';
 function askClashes(){
   const c=ui.clash[0]; if(!c){ ask.close(); return; }
   const say=x=>c.note?x?'“'+x+'”':'no note':x?x.name+' '+x.shift:'open';
@@ -187,6 +194,9 @@ const ACT={
   saveAnyway:()=>{ ask.close(); save(after,true); },
   discard:()=>{ const n=changes(); open(`<h2>Discard ${n===1?'this change':'these '+n+' changes'}?</h2><p>${esc(copy.month)} goes back to what everyone sees now.</p><button class="btn" data-act="discardAll">Discard ${n===1?'it':'them'}</button><button class="btn plain" data-act="closeAsk">Keep ${n===1?'it':'them'}</button>`); },
   discardAll:()=>{ discardChanges(); forgetUndo(); ui.save=''; ask.close(); read(); },
+  closeBar:()=>{ ui.save=''; forgetSave(); drawSave(); },
+  undoSave:()=>open(`<h2>Undo this save?</h2><p>${esc(ui.savedMonth)} goes back to how it was before you saved it at ${clock(ui.savedAt)}.</p><button class="btn" data-act="undoNow">Undo it</button><button class="btn plain" data-act="closeAsk">Keep it</button>`),
+  undoNow:()=>{ if(ask.open) ask.close(); ui.save='undo saving'; draw(); undoSave().then(()=>{ ui.save='undo saved'; forgetUndo(); draw(); },e=>{ ui.save='undo '+codeOf(e.code); draw(); }); },
   seeChanges:()=>open(changesForm()),
   putBack:d=>{ const c=changeList().find(x=>x.day===Number(d.day) && x.course===d.course && x.slot===d.slot); setShift(c.day, c.course, c.slot, c.was?c.was.name:'', c.was?c.was.shift:''); draw(); if(changes()) open(changesForm()); else ask.close(); },
   save:()=>save(),
@@ -224,7 +234,7 @@ const SUBMIT={
     const same=names().find(n=>n.toLowerCase()===name.toLowerCase()), near=same?[]:alike(name,names()); if(same) ACT.useName({name:same}); else if(near.length) open(nearForm(name,near)); else ACT.useName({name});
   }
 };
-document.addEventListener('click',e=>{ const b=e.target.closest('[data-act]'); if(!b || b.disabled) return; if(ui.save==='saved'){ ui.save=''; drawSave(); } ACT[b.dataset.act](b.dataset); });
+document.addEventListener('click',e=>{ const b=e.target.closest('[data-act]'); if(!b || b.disabled) return; ACT[b.dataset.act](b.dataset); });
 // On a phone the names are a menu. It stays open while names are ticked, and closes with a press anywhere else or Esc
 function tickWho(name, on){ ui.show=!name?[]:on?ui.show.concat(name).sort():ui.show.filter(n=>n!==name); draw(); $('tick-everyone').checked=!ui.show.length; }
 let asking=null; // the box that other hours or someone new is for
