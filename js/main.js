@@ -238,7 +238,7 @@ const ACT={
   seeChanges:()=>open(changesForm()),
   putBack:d=>{ const c=changeList().find(x=>x.day===Number(d.day) && x.course===d.course && x.slot===d.slot); setShift(c.day, c.course, c.slot, c.was?c.was.name:'', c.was?c.was.shift:''); draw(); if(changes()) open(changesForm()); else ask.close(); },
   save:()=>save(),
-  moveToNew:()=>moveToNew().then(clash=>{ ui.save=''; ui.clash=clash; forgetUndo(); everythingChanged(); draw(); if(clash.length) askClashes(); }, ()=>{ ui.save='NOT_SENT'; draw(); }),
+  moveToNew:()=>{ const wait=moveToNew(); ui.save='moving'; draw(); wait.then(clash=>{ ui.save=''; ui.clash=clash; forgetUndo(); everythingChanged(); draw(); if(clash.length) askClashes(); }, e=>{ ui.save=e.code==='SIGN_IN'?'CHANGED':'NOT_SENT'; draw(); }); },
   clash:d=>{ const c=ui.clash.shift(); if(d.use==='mine') if(c.note) setNote(c.day,c.course,c.now); else setShift(c.day, c.course, c.slot, c.now?c.now.name:'', c.now?c.now.shift:''); askClashes(); },
   askSave:()=>{ ask.close(); save(after); },
   askThrow:()=>{ ask.close(); closeMonth(); ui.save=''; after(); },
@@ -311,11 +311,11 @@ let me=remembered(); // {role, key, who, asked}
 const stay=more=>{ me={...me, ...more}; remember(me); };
 // where: 'login' or 'gate', the password box on the screen of Tools. Resolves to {role, key}, or to nothing when it didn't work
 async function trySignIn(where, wrong){
-  const box=$(where+'-pw'), go=$(where+'-go'), say=text=>{ $(where+'-error').textContent=text; }; if(!box.value.trim()){ say('Type the password first.'); box.focus(); return null; }
-  say(''); go.disabled=true;
+  const box=$(where+'-pw'), go=$(where+'-go'), say=text=>{ $(where+'-error').textContent=text; }, label=go.textContent; if(!box.value.trim()){ say('Type the password first.'); box.focus(); return null; }
+  say(''); go.disabled=true; go.textContent='One moment…'; // Google takes a second or two
   try { const got=await signIn(box.value.trim()); if(where==='login') box.value=''; return got; }
   catch(e){ say({BAD_PASSWORD:wrong, NOT_SENT:'No connection. Try again.', UNSURE:'The website didn’t answer. Try again.'}[e.code] || e.message); box.select(); return null; }
-  finally { go.disabled=false; }
+  finally { go.disabled=false; go.textContent=label; }
 }
 const unsaved=()=>changes() || offCount() || nameAnswers() || (up.preview && up.state!=='published' && up.state!=='undone');
 function enter(got){

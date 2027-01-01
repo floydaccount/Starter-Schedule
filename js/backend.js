@@ -7,7 +7,14 @@ var READ_TIMEOUT=55000, SAVE_TIMEOUT=150000; // the script may have to wait for 
 // key: what signing in gave, sent with every request. refused: put here by main.js, runs when the script wants someone to sign in again
 export var access={key:'', refused:function(){}};
 
-export function apiRead(params){ return post(params, READ_TIMEOUT); }
+// Now and then Google gives no answer. Reading again changes nothing, so that is done once before anyone hears about it, unless it took long
+export function apiRead(params){
+  var began=Date.now();
+  return post(params, READ_TIMEOUT).catch(function(e){
+    if(e.code!=='UNSURE' || Date.now()-began>20000) throw e;
+    return new Promise(function(go){ setTimeout(go,500); }).then(function(){ return post(params, READ_TIMEOUT); });
+  });
+}
 // The script does all of it or nothing
 export function send(body){ return post(body, SAVE_TIMEOUT); }
 

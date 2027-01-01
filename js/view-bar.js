@@ -17,7 +17,7 @@ export function bar(){
 function scheduleBar(){
   const n=changes(), m=copy.month, still=n===1?'Your change is still here.':`Your ${n} changes are still here.`, was=ui.savedMonth;
   const say={
-    saving:`Saving ${m}… keep this page open.`, saved:`${was} saved at ${clock(ui.savedAt)}. Everyone sees it now.`,
+    saving:`Saving ${m}… keep this page open.`, moving:`Getting the new ${m}…`, saved:`${was} saved at ${clock(ui.savedAt)}. Everyone sees it now.`,
     NOT_SENT:`Not saved. No connection. ${still}`, UNSURE:`The website didn’t answer, so it isn’t certain that ${m} was saved. ${still} Try again, or undo it.`,
     BUSY:`Not saved. Someone else is saving right now. ${still} Try again in a minute.`, CHANGED:`Not saved. ${m} was changed after you opened it. ${still}`,
     INVALID:`${/nothing (was|has been) saved/i.test(ui.why)?'':'Not saved. '}${ui.why} ${still}`, PARTIAL:`The save stopped partway, so ${m} may be mixed up on the website. ${still} Try again, or undo it.`,
@@ -28,7 +28,7 @@ function scheduleBar(){
   }[ui.save] || (n?`${n===1?'1 change':n+' changes'} ${isPhone()?'':'in '+m+' '}not saved`:'');
   if(!say) return null;
   const undoing=ui.save.startsWith('undo '), failed=/^(undo )?[A-Z]/.test(ui.save), good=/saved$/.test(ui.save);
-  return {say, look:good?'good':failed?'bad':'', buttons:/saving$/.test(ui.save)?''
+  return {say, look:good?'good':failed?'bad':'', buttons:/(sav|mov)ing$/.test(ui.save)?''
     :ui.save==='undo saved' && n?link('discard',throwAway)+btn('save','Save')
     :good || undoing?(canUndo()?good?link('undoSave','Undo'):btn('undoNow','Try again'):'')+link('closeBar','Close')
     :ui.save==='CHANGED'?link('discard',throwAway)+btn('moveToNew','Put my changes on the new '+esc(m))

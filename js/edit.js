@@ -44,7 +44,9 @@ export function changes(){ return changeList().length+noteChanges().length; }
 // Someone else saved this month: take their version and put these changes on it. Resolves to the ones that clash
 export function moveToNew(){
   var mine=changeList(), notes=changedNotes().map(function(k){ return {k:k, was:copy.notesBase[k]||'', now:copy.notes[k]||''}; }), year=copy.year, month=copy.month;
-  return openMonth(year, month, true).then(function(){
+  copy.saving=true; // nothing can be changed until the new one is there
+  return openMonth(year, month, true).catch(function(e){ copy.saving=false; throw e; }).then(function(got){
+    if(!got) return []; // another month was opened meanwhile
     var theirs=read(copy.base);
     var clash=notes.filter(function(c){
       var there=copy.notesBase[c.k]||'', p=c.k.split('|'); if(there===c.now) return false;
