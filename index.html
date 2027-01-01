@@ -7,49 +7,50 @@
 <title>Starter Schedule</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<link rel="stylesheet" href="css/site.css?v=0f60abea">
+<link rel="stylesheet" href="css/site.css?v=e1192fc5">
 <!-- Browsers keep files for a while, so an update could mix old and new ones. The v= changes with every update.
      tests/site.test.mjs checks that every module is listed here and says what v should be. -->
 <script type="importmap">
 { "imports": {
-  "./js/backend.js": "./js/backend.js?v=0f60abea",
-  "./js/config.js": "./js/config.js?v=0f60abea",
-  "./js/data.js": "./js/data.js?v=0f60abea",
-  "./js/downloads.js": "./js/downloads.js?v=0f60abea",
-  "./js/edit.js": "./js/edit.js?v=0f60abea",
-  "./js/escape.js": "./js/escape.js?v=0f60abea",
-  "./js/excel.js": "./js/excel.js?v=0f60abea",
-  "./js/names-rules.js": "./js/names-rules.js?v=0f60abea",
-  "./js/names.js": "./js/names.js?v=0f60abea",
-  "./js/off.js": "./js/off.js?v=0f60abea",
-  "./js/sheet-typing.js": "./js/sheet-typing.js?v=0f60abea",
-  "./js/sign-in.js": "./js/sign-in.js?v=0f60abea",
-  "./js/tools.js": "./js/tools.js?v=0f60abea",
-  "./js/typing-rules.js": "./js/typing-rules.js?v=0f60abea",
-  "./js/ui.js": "./js/ui.js?v=0f60abea",
-  "./js/upload.js": "./js/upload.js?v=0f60abea",
-  "./js/view-bar.js": "./js/view-bar.js?v=0f60abea",
-  "./js/view-fix.js": "./js/view-fix.js?v=0f60abea",
-  "./js/view-hours.js": "./js/view-hours.js?v=0f60abea",
-  "./js/view-lists.js": "./js/view-lists.js?v=0f60abea",
-  "./js/view-my.js": "./js/view-my.js?v=0f60abea",
-  "./js/view-names.js": "./js/view-names.js?v=0f60abea",
-  "./js/view-off.js": "./js/view-off.js?v=0f60abea",
-  "./js/view-print.js": "./js/view-print.js?v=0f60abea",
-  "./js/view-schedule.js": "./js/view-schedule.js?v=0f60abea",
-  "./js/view-sheet.js": "./js/view-sheet.js?v=0f60abea",
-  "./js/view-tools.js": "./js/view-tools.js?v=0f60abea"
+  "./js/backend.js": "./js/backend.js?v=e1192fc5",
+  "./js/config.js": "./js/config.js?v=e1192fc5",
+  "./js/data.js": "./js/data.js?v=e1192fc5",
+  "./js/downloads.js": "./js/downloads.js?v=e1192fc5",
+  "./js/edit.js": "./js/edit.js?v=e1192fc5",
+  "./js/escape.js": "./js/escape.js?v=e1192fc5",
+  "./js/excel.js": "./js/excel.js?v=e1192fc5",
+  "./js/names-rules.js": "./js/names-rules.js?v=e1192fc5",
+  "./js/names.js": "./js/names.js?v=e1192fc5",
+  "./js/off.js": "./js/off.js?v=e1192fc5",
+  "./js/sheet-typing.js": "./js/sheet-typing.js?v=e1192fc5",
+  "./js/sign-in.js": "./js/sign-in.js?v=e1192fc5",
+  "./js/tools.js": "./js/tools.js?v=e1192fc5",
+  "./js/typing-rules.js": "./js/typing-rules.js?v=e1192fc5",
+  "./js/ui.js": "./js/ui.js?v=e1192fc5",
+  "./js/upload.js": "./js/upload.js?v=e1192fc5",
+  "./js/view-bar.js": "./js/view-bar.js?v=e1192fc5",
+  "./js/view-fix.js": "./js/view-fix.js?v=e1192fc5",
+  "./js/view-hours.js": "./js/view-hours.js?v=e1192fc5",
+  "./js/view-lists.js": "./js/view-lists.js?v=e1192fc5",
+  "./js/view-my.js": "./js/view-my.js?v=e1192fc5",
+  "./js/view-names.js": "./js/view-names.js?v=e1192fc5",
+  "./js/view-off.js": "./js/view-off.js?v=e1192fc5",
+  "./js/view-print.js": "./js/view-print.js?v=e1192fc5",
+  "./js/view-schedule.js": "./js/view-schedule.js?v=e1192fc5",
+  "./js/view-sheet.js": "./js/view-sheet.js?v=e1192fc5",
+  "./js/view-tools.js": "./js/view-tools.js?v=e1192fc5"
 } }
 </script>
-<script type="module" src="js/main.js?v=0f60abea"></script>
+<script type="module" src="js/main.js?v=e1192fc5"></script>
 </head>
 <body>
 <form id="login">
   <div class="scorecard">
     <h1>Starter Schedule</h1>
     <p>Links and Harbor</p>
-    <label for="pw">Password</label>
-    <input type="password" id="pw" autocomplete="off" autocapitalize="none">
+    <p id="login-why" role="status"></p>
+    <label for="login-pw">Password</label>
+    <input type="password" id="login-pw" autocomplete="off" autocapitalize="none">
     <label class="tick"><input type="checkbox" id="show-pw"> Show password</label>
     <button class="btn" id="login-go">Open the schedule</button>
     <p id="login-error" role="alert"></p>
@@ -67,13 +68,7 @@
   <p class="foot only-phone"><span id="out"><button class="link" data-act="print">Print</button> <button class="link" data-act="download">Download for Excel</button></span><button class="link" data-act="signOut">Sign out</button></p>
   <div id="save-bar" hidden></div>
 </div>
-<form id="tool-form" hidden>
-  <label for="tool-pw">Upload password</label>
-  <input type="password" id="tool-pw" autocomplete="off" autocapitalize="none">
-  <p id="tool-say" role="alert"></p>
-  <div id="tool-file-row"><label for="tool-file">Excel workbook</label><input type="file" id="tool-file" accept=".xlsx,.xlsm,.xls"></div>
-  <button class="btn" id="tool-go" hidden></button>
-</form>
+<div id="tool-form" hidden><label for="tool-file">Excel workbook</label><input type="file" id="tool-file" accept=".xlsx,.xlsm,.xls"></div>
 <dialog id="ask"></dialog>
 <div id="paper"></div>
 </body>

@@ -4,7 +4,7 @@ import { MONTHS, dateOf, dayOf, daysIn, known } from './data.js';
 import { esc } from './escape.js';
 import { isMarked, isOff, offCount } from './off.js';
 import { outButtons } from './view-lists.js';
-import { DAYS, OLD, hours, hoursMap, isNow, isPhone, lately, monthShifts, names, now, short, ui, unread, waiting, yearShifts } from './ui.js';
+import { DAYS, OLD, hours, hoursMap, isListed, isNow, isPhone, lately, monthShifts, names, now, short, ui, unread, waiting, yearShifts } from './ui.js';
 
 const SHOWN=6, back=(y,m,d)=>{ const t=now(); return dateOf(y,m,d)<=dateOf(t.year,t.month,t.day); }; // a day off is asked for before the day itself
 const unasked=y=>!known('requests|'+y);
@@ -20,13 +20,13 @@ export const moreMonths=()=>comingMonths(ui.months+SHOWN).length>comingMonths(ui
 
 // One month to press days in. "all" also opens the days that have been, for the scheduler
 function askMonth(year, month, name, all){
-  const first=dateOf(year,month,1).getDay(), mine=yearShifts(year).filter(e=>e.name===name && e.month===month), posted=yearShifts(year).some(e=>e.month===month), n=daysOffCount(year,month,name), ready=!unasked(year);
+  const first=dateOf(year,month,1).getDay(), mine=yearShifts(year).filter(e=>e.name===name && e.month===month), n=daysOffCount(year,month,name), ready=!unasked(year);
   let h=`<section class="ask-month"><h2>${month} ${year}${n?` <small>${many(n)} off</small>`:''}</h2><div class="mini">${DAYS.map(d=>`<b aria-hidden="true">${d.slice(0,3)}</b>`).join('')}${'<span></span>'.repeat(first)}`;
   for(let d=1;d<=daysIn(year,month);d++){
     const off=isOff(year,month,name,d), e=mine.find(x=>dayOf(x)===d), gone=!all && back(year,month,d);
-    h+=`<button id="ask-${year}-${month}-${d}" data-act="day" data-year="${year}" data-month="${month}" data-day="${d}" data-name="${esc(name)}" aria-pressed="${off}" aria-label="${esc(short(year,month,d)+(e?', you work '+e.shift:''))}" class="${off?'is-off':''}${e?' '+e.course.toLowerCase():''}${isMarked(year,month,name,d)?' changed':''}"${gone || !ready?' disabled':''}><b>${d}</b><small>${off?'Off':e?esc(e.shift):''}</small></button>`;
+    h+=`<button id="ask-${year}-${month}-${d}" data-act="day" data-year="${year}" data-month="${month}" data-day="${d}" data-name="${esc(name)}" aria-pressed="${off}" aria-label="${esc(short(year,month,d)+(e?', you work '+e.shift:''))}" class="${off?'is-off':''}${e?' '+e.course.toLowerCase():''}${isMarked(year,month,name,d)?' changed':''}"${gone || !ready || (!off && !isListed(name))?' disabled':''}><b>${d}</b><small>${off?'Off':e?esc(e.shift):''}</small></button>`;
   }
-  return h+`</div>${posted && !all?'<p class="sub">Already posted, so tell the scheduler too.</p>':''}</section>`;
+  return h+'</div></section>';
 }
 const marks=(own,extra)=>`<p class="marks"><i class="is-off">Off</i> asked off <i class="links">7-3</i> ${own} ${extra||''}</p>`;
 
@@ -63,10 +63,10 @@ function grid(year, month, near, old){
   const week=d=>dateOf(year,month,d).getDay()===0?' week':'', today=d=>isNow(year,month,d)?' today':'';
   const row=x=>`<tr><th scope="row">${esc(x)}</th>${days.map(d=>{
     const off=isOff(year,month,x,d), e=shifts.find(s=>s.name===x && dayOf(s)===d), what=short(year,month,d)+(e?', '+e.course+' '+e.slot+' '+e.shift:'');
-    return `<td class="${week(d)}${today(d)}"><button id="off-${esc(x)}-${d}" data-act="day" data-year="${year}" data-month="${month}" data-day="${d}" data-name="${esc(x)}" aria-pressed="${off}" title="${esc(x+', '+what)}" aria-label="${esc(x+', '+what)}" class="${off?'is-off':''}${e?' '+e.course.toLowerCase():''}${off && e?' clash':''}${isMarked(year,month,x,d)?' changed':''}">${off?'Off':e?e.slot.charAt(0):''}</button></td>`;
-  }).join('')}<td class="sum">${daysOffCount(year,month,x)||''}</td><td class="sum hrs-cell">${hours(c(x))}</td></tr>`;
+    return `<td class="${week(d)}${today(d)}"><button id="off-${esc(x)}-${d}" data-act="day" data-year="${year}" data-month="${month}" data-day="${d}" data-name="${esc(x)}" aria-pressed="${off}" title="${esc(x+', '+what)}" aria-label="${esc(x+', '+what)}" class="${off?'is-off':''}${e?' '+e.course.toLowerCase():''}${off && e?' clash':''}${isMarked(year,month,x,d)?' changed':''}"${!off && !isListed(x)?' disabled':''}>${off?'Off':e?e.slot.charAt(0):''}</button></td>`;
+  }).join('')}<td class="sum">${daysOffCount(year,month,x)||''}</td><td class="sum hrs-cell">${hours(c(x)).replace('h','')}</td></tr>`;
   const all=near.concat(old), count=d=>all.filter(x=>isOff(year,month,x,d)).length, none=!all.some(x=>daysOffCount(year,month,x)) && !offCount();
-  return `<div class="page off-page"><div class="ask-head"><h1>${none?'Nobody has asked for a day off in '+month:'Days off in '+month}</h1><p>Press a day to add or remove one.</p><p class="marks"><i class="is-off">Off</i> asked off <i class="clash">Off</i> but works that day <i class="links">E</i> early <i class="harbor">L</i> late</p>${outButtons(true)}</div>`
+  return `<div class="page off-page"><div class="ask-head"><h1>${none?'Nobody has asked for a day off in '+month:'Days off in '+month}</h1><p>Press a day to add or remove one.</p><p class="marks"><i class="is-off">Off</i> asked off <i class="clash">Off</i> but works that day <b>E</b> early <b>L</b> late</p>${outButtons(true)}</div>`
     +`<div id="off-wrap" tabindex="0" role="region" aria-label="Days off"><table class="off-grid"><thead><tr>${head('name','Starter','')}${days.map(d=>head(String(d),`<small>${DAYS[dateOf(year,month,d).getDay()].slice(0,2)}</small>${d}`,(week(d)+today(d)).trim(),short(year,month,d))).join('')}${head('off','Off','sum')}${head('hours','Hours','sum')}</tr></thead>`
     +`<tbody>${sorted(near).map(row).join('')}</tbody>${old.length?`<tbody class="old"><tr class="old-head"><th scope="rowgroup" colspan="${n+3}">${OLD}</th></tr>${sorted(old).map(row).join('')}</tbody>`:''}<tfoot><tr><th scope="row">Off that day</th>${days.map(d=>`<td class="${(week(d)+today(d)).trim()}">${count(d)||''}</td>`).join('')}<td class="sum">${all.reduce((t,x)=>t+daysOffCount(year,month,x),0)||''}</td><td></td></tr></tfoot></table></div></div>`;
 }

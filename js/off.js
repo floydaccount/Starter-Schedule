@@ -12,7 +12,7 @@ export function switchDay(year, month, name, day){ marks[[year,month,name,day].j
 export function discardOff(){ marks={}; }
 
 // One line for each person and month: {year, month, name, add, remove}. A day that is on the website by now isn't a change any more
-function offChanges(){
+export function offChanges(){
   var by={};
   Object.keys(marks).forEach(function(k){
     var p=k.split('|'), year=Number(p[0]), day=Number(p[3]); if(!isMarked(year,p[1],p[2],day)) return;

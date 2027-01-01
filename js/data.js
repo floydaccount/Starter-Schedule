@@ -26,7 +26,6 @@ export function fetchNow(key, force){
   if(!force && isFresh(key)) return Promise.resolve(known(key).value);
   if(reading[key] && !force) return reading[key];
   var mine=generation, p=apiRead(paramsFor(key)).then(function(data){
-    if(!data || data.status!=='success') throw new Error('could not be read');
     var value=data.entries || data.notes || data.requests || data.starters;
     if(mine===generation) keep(key, value);
     return value;

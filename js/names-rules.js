@@ -48,7 +48,7 @@ export function nmIsSaved(review,sent){
     });
 }
 
-// "Jan to Jun 2026, Oct 2026" for [{month, year}] in date order. A month can also be written "January 2026".
+// "Jan to Jun, Oct 2026" for [{month, year}] in date order. A month can also be written "January 2026".
 export function nmMonths(list){
   var runs=[];
   list.forEach(function(m){
@@ -58,9 +58,9 @@ export function nmMonths(list){
   });
   function short(n){ return NM_MONTHS[n%12].substring(0,3); }
   function year(n){ return ' '+Math.floor(n/12); }
-  return runs.map(function(r){
-    if(r.from===r.to) return short(r.to)+year(r.to);
-    return short(r.from)+(year(r.from)===year(r.to)?'':year(r.from))+' to '+short(r.to)+year(r.to);
+  return runs.map(function(r, i){
+    var next=runs[i+1], ends=next && year(next.from)===year(r.to)?'':year(r.to);
+    return (r.from===r.to?'':short(r.from)+(year(r.from)===year(r.to)?'':year(r.from))+' to ')+short(r.to)+ends;
   }).join(', ');
 }
 

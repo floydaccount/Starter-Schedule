@@ -19,26 +19,30 @@ function thingsToCheck(r){
 }
 
 export function namesMain(){
-  const r=nm.review; if(!r) return `<p class="empty">${nm.state==='reading'?'':'For someone who is in the schedule under two names. Nothing changes until you press Save.'}</p>`;
-  return `<section><h2>Likely the same person</h2>${r.likely.length?`<table class="names likely"><tbody>${r.likely.map(likely).join('')}</tbody></table>`:'<p>No names look like the same person.</p>'}</section><section><h2>All names</h2>${everyone(r)}</section>${isPhone()?thingsToCheck(r):''}`;
+  const r=nm.review; if(!r) return `<p class="empty">${nm.state==='reading'?'Looking at the names…':''}</p>`;
+  return `<section><h2>Likely the same person</h2>${r.likely.length?`<table class="names likely"><thead><tr><th>Name</th><th class="num">Shifts</th><th>Months</th>${isPhone()?'':'<th>Same person?</th>'}</tr></thead>${r.likely.map(likely).join('')}</table>`:'<p>No names look like the same person.</p>'}</section><section><h2>All names</h2>${everyone(r)}</section>${isPhone()?thingsToCheck(r):''}`;
 }
 
+// One line for each of the names, and one choice for all of them. The only reason given is the one nobody can see: what the Excel upload does already
 function likely(s, i){
-  const who=nmWho(s), pick=nm.picks.get(nmKey(s))||{}, value=pick.kind==='same'?'same|'+pick.keep:pick.kind||'', known=n=>nm.review.names.find(x=>x.name===n);
-  const options=(who?s.names.filter(n=>n!==who).map(n=>['same|'+n,who+' is '+n]).concat([['different','None of these']])
-    :[...new Set([s.keep].concat(s.names))].filter(Boolean).map(n=>['same|'+n,'Same person: '+n]).concat([['different','Different people']]));
-  return `<tr class="${value?'picked':''}"><th scope="row">${s.names.map(n=>`<p><b>${esc(n)}</b> ${known(n)?esc(amount(known(n))+(known(n).months.length?', '+nmMonths(known(n).months):'')):''}</p>`).join('')}<p class="sub">${esc((s.why||[]).join(' '))}</p></th>`
-    +`<td><select id="likely-${i}" data-likely="${i}" aria-label="${esc(who?'Who is '+who+'?':s.names.join(', '))}"><option value="">${who?'Who is '+esc(who)+'?':'Same person?'}</option>${options.map(([v,t])=>`<option value="${esc(v)}"${v===value?' selected':''}>${esc(t)}</option>`).join('')}</select></td></tr>`;
+  const who=nmWho(s), pick=nm.picks.get(nmKey(s))||{}, value=pick.kind==='same'?'same|'+pick.keep:pick.kind||'', known=n=>nm.review.names.find(x=>x.name===n)||{}, phone=isPhone(), plain=x=>x.toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
+  const options=who?s.names.filter(n=>n!==who).map(n=>['same|'+n,'Yes, '+n]).concat([['different','None of these']])
+    :[...new Set([s.keep].concat(s.names))].filter(Boolean).map(n=>['same|'+n,'Yes, call them '+n]).concat([['different','No, different people']]);
+  const choose=`<select id="likely-${i}" data-likely="${i}" aria-label="${esc(who?'Who is '+who+'?':s.names.join(', ')+', same person?')}"><option value="">${who?'Who is '+esc(who)+'?':phone?'Same person?':'Choose…'}</option>${options.map(([v,t])=>`<option value="${esc(v)}"${v===value?' selected':''}>${esc(t)}</option>`).join('')}</select>`;
+  return `<tbody class="${value?'picked':''}">`+s.names.map((n,k)=>{
+    const c=known(n), means=s.names.find(o=>o!==n && (known(o).alsoWrittenAs||[]).some(x=>plain(x)===plain(n)));
+    return `<tr><th scope="row">${esc(n)}${means?`<small>${esc(means)} in uploads</small>`:''}</th><td class="num">${c.shifts||''}</td><td class="when">${esc(nmMonths(c.months||[]))}</td>${phone || k?'':`<td rowspan="${s.names.length}">${choose}</td>`}</tr>`;
+  }).join('')+(phone?`<tr><td colspan="3">${choose}</td></tr>`:'')+'</tbody>';
 }
 
 function everyone(r){
   const {by,down}=nameTable.sort, value={name:n=>n.name, shifts:n=>n.shifts, off:n=>n.requestDays}[by], list=r.names.slice().sort((a,b)=>(down?-1:1)*(by==='name'?a.name.localeCompare(b.name):value(a)-value(b)) || a.name.localeCompare(b.name));
   const head=(key,text,cls)=>`<th scope="col" class="${cls||''}"${key===by?` aria-sort="${down?'descending':'ascending'}"`:''}><button id="names-by-${key}" data-act="nameSort" data-by="${key}">${text}${key===by?`<span class="arrow" aria-hidden="true"> ${down?'▼':'▲'}</span>`:''}</button></th>`;
   const merges=choices().merges, all=r.names.map(n=>n.name);
-  return `<table class="names all"><thead><tr>${head('name','Name')}${head('shifts','Shifts','num')}${head('off','Days off','num only-wide')}<th class="only-wide">Months</th><th>Change to</th></tr></thead><tbody>`+list.map((n,i)=>{
+  return `<table class="names all"><thead><tr>${head('name','Name')}${head('shifts','Shifts','num')}${head('off','Days off','num only-wide')}<th class="only-wide">Months</th><th><span class="sr">Change to</span></th></tr></thead><tbody>`+list.map((n,i)=>{
     const to=nm.renames.get(n.name), becomes=merges.find(m=>m.from===n.name), option=x=>`<option value="${esc(x)}"${x===to?' selected':''}>${esc(x)}</option>`;
-    const choose=becomes && !to?`<span class="becomes">${esc(becomes.to)}</span>`:`<select id="rename-${i}" data-rename="${esc(n.name)}" aria-label="${esc('Change '+n.name+' to')}"><option value=""></option>${to && !all.includes(to)?option(to):''}<option value="?">Another spelling…</option><optgroup label="Same person as">${all.filter(x=>x!==n.name).sort((a,b)=>a.localeCompare(b)).map(option).join('')}</optgroup></select>`;
-    return `<tr class="${becomes?'picked':''}"><th scope="row"><b>${esc(n.name)}</b>${(n.alsoWrittenAs||[]).length?`<p class="sub">also ${esc(n.alsoWrittenAs.join(', '))}</p>`:''}</th><td class="num">${n.shifts||''}</td><td class="num only-wide">${n.requestDays||''}</td><td class="sub only-wide">${esc(nmMonths(n.months))}</td><td>${choose}</td></tr>`;
+    const choose=becomes && !to?`<span class="becomes">${esc(becomes.to)}</span>`:`<select id="rename-${i}" data-rename="${esc(n.name)}" aria-label="${esc('Change '+n.name+' to')}"><option value="">Change to…</option>${to && !all.includes(to)?option(to):''}<option value="?">Another spelling…</option><optgroup label="Same person as">${all.filter(x=>x!==n.name).sort((a,b)=>a.localeCompare(b)).map(option).join('')}</optgroup></select>`;
+    return `<tr class="${becomes?'picked':''}"><th scope="row"><b>${esc(n.name)}</b>${(n.alsoWrittenAs||[]).length?`<p class="sub">also ${esc(n.alsoWrittenAs.join(', '))}</p>`:''}</th><td class="num">${n.shifts||''}</td><td class="num only-wide">${n.requestDays||''}</td><td class="when only-wide">${esc(nmMonths(n.months))}</td><td>${choose}</td></tr>`;
   }).join('')+'</tbody></table>';
 }
 

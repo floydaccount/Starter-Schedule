@@ -54,7 +54,8 @@ test('after a dropped connection, only changes that are all there count as saved
 
 test('months and times read naturally', () => {
   assert.equal(nmMonths([]), '');
-  assert.equal(nmMonths(['January 2026', 'February 2026', 'March 2026', 'October 2026']), 'Jan to Mar 2026, Oct 2026');
+  assert.equal(nmMonths(['January 2026', 'February 2026', 'March 2026', 'October 2026']), 'Jan to Mar, Oct 2026');
+  assert.equal(nmMonths(['June 2026', 'December 2026', 'January 2027']), 'Jun, Dec 2026 to Jan 2027');
   assert.equal(nmMonths([{ month: 'November', year: 2026 }, { month: 'December', year: 2026 }, { month: 'January', year: 2027 }]), 'Nov 2026 to Jan 2027');
   assert.equal(nmMonths([{ month: null, year: null }]), '');
   assert.equal(nmWhen('2027-01-02 10:15'), 'January 2, 2027 at 10:15 AM');

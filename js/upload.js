@@ -1,14 +1,15 @@
 // Uploading a month from the Excel workbook: the preview, the questions about names, Publish and Undo. The script reads the workbook and
 // has all the rules. This only shows what it sends back.
 import { dayOf, everythingChanged, fetchNow } from './data.js';
-import { aboutPassword, ask, lookFor, noPassword, tool } from './tools.js';
+import { send } from './backend.js';
+import { lookFor, tool } from './tools.js';
 
-// state: '' (choosing or looking at the preview), 'reading', 'publishing', 'published', 'undoing', 'undone', 'checking', or why it didn't work: a code
+// state: '' (choosing or looking at the preview), 'reading', 'looking', 'publishing', 'published', 'undoing', 'undone', 'checking', or why it didn't work: a code
 // of the script, NOT_SENT or UNSURE. After "undo " it is about Undo
 export const up={file:null, preview:null, answers:{}, sent:'{}', state:'', why:'', at:0, unsure:null, same:false, tab:''}; // tab: the one asked for last
 const MAX=2*1024*1024, file64=f=>new Promise((ok,no)=>{ const r=new FileReader(); r.onload=()=>ok(String(r.result).split(',')[1] || ''); r.onerror=no; r.readAsDataURL(f); });
 export const title=()=>up.preview.month+' '+up.preview.year;
-export const isBusy=()=>['reading','publishing','undoing','checking'].includes(up.state);
+export const isBusy=()=>['reading','looking','publishing','undoing','checking'].includes(up.state);
 function at(state, why){ up.state=state; up.why=why || ''; tool.draw(); }
 
 export async function takeFile(file){
@@ -26,14 +27,16 @@ function request(action, tab){
 // "why" stays on screen once the preview is there
 export async function preview(tab, why){
   if(!up.file) return at('FILE','Choose the Excel workbook first.');
-  if(noPassword()) return;
   const sent=JSON.stringify(up.answers); up.tab=tab || ''; at('reading');
   try {
-    const p=await ask(request('previewUpload',tab)); Object.assign(up,{preview:p, sent});
+    const p=await send(request('previewUpload',tab)); Object.assign(up,{preview:p, sent});
     fetchNow('year|'+p.year,true).then(tool.draw,()=>{}); fetchNow('notes|'+p.year,true).then(tool.draw,()=>{}); // to show what differs
     at(why?'INVALID':'',why);
-  } catch(e){ if(aboutPassword(e)) at(''); else if(e.code==='UNSURE' || e.code==='NOT_SENT') at('NOT_READ',e.code==='UNSURE'?'The website didn’t answer.':'No connection.'); else at(e.code,e.message); }
+  } catch(e){ if(e.code==='SIGN_IN') at(''); else if(e.code==='UNSURE' || e.code==='NOT_SENT') at('NOT_READ',e.code==='UNSURE'?'The website didn’t answer.':'No connection.'); else at(e.code,e.message); }
 }
+
+// Whether a preview was asked for and never came, because the key had run out
+export const isWaiting=()=>up.state==='' && !!up.file && (!up.preview || (up.tab && up.tab!==up.preview.tab) || (JSON.stringify(up.answers)!==up.sent && !unanswered().length));
 
 // ---- who is this? The names the script doesn't know, and the ones answered already, so an answer can still be changed ----
 const plain=n=>String(n).replace(/[.\s]/g,'').toLowerCase(); // the script doesn't mind capitals, spaces and periods either
@@ -60,18 +63,20 @@ async function isThere(){
 function finished(state){ everythingChanged(); up.at=Date.now(); up.unsure=null; if(state==='published') up.answers={}; at(state); } // the script remembers the answers from now on
 
 export async function publish(){
-  if(noPassword()) return;
-  const p=up.preview; up.same=!(p.changes||[]).length && p.currentCount===p.newCount; at('publishing');
-  try { await ask(request('publishUpload',p.tab)); finished('published'); }
+  const p=up.preview, was=up.state; up.same=!(p.changes||[]).length && p.currentCount===p.newCount; at('publishing');
+  try { await send(request('publishUpload',p.tab)); finished('published'); }
   catch(e){
-    if(aboutPassword(e)) at(''); else if(e.code==='INVALID') preview(p.tab,e.message); else if(e.code==='UNSURE') checkPublished(); else at(e.code,e.message);
+    if(e.code==='SIGN_IN') at(was); else if(e.code==='INVALID') preview(p.tab,e.message); else if(e.code==='UNSURE') checkPublished(); else at(e.code,e.message);
   }
 }
+// Undo brings back the month from before the upload, so it also takes away what was changed since. null: that couldn't be looked up
+export async function changedSince(){
+  const was=up.state; let changed=null; at('looking'); try { changed=!(await isThere()); } catch(e){} at(was); return changed;
+}
 export async function undoUpload(){
-  if(noPassword()) return;
-  const p=up.preview, part=/PARTIAL/.test(up.state); at('undoing');
-  try { await ask({action:'undoUpload', month:p.month, year:p.year}); finished('undone'); }
-  catch(e){ if(aboutPassword(e)) at('undo BUSY','The upload password is needed for that.'); else if(e.code==='UNSURE' && !part) checkUndone(); else at('undo '+e.code,e.message); } // half-saved matches neither version, so looking wouldn't help
+  const p=up.preview, was=up.state, part=/PARTIAL/.test(was); at('undoing');
+  try { await send({action:'undoUpload', month:p.month, year:p.year}); finished('undone'); }
+  catch(e){ if(e.code==='SIGN_IN') at(was); else if(e.code==='UNSURE' && !part) checkUndone(); else at('undo '+e.code,e.message); } // half-saved matches neither version, so looking wouldn't help
 }
 function check(wanted, yes, no, again){
   return async quick=>{
@@ -81,4 +86,4 @@ function check(wanted, yes, no, again){
   };
 }
 const checkPublished=check(true,'published','NOT_THERE',q=>checkPublished(q)), checkUndone=check(false,'undone','undo NOT_THERE',q=>checkUndone(q));
-export function closeUpload(){ Object.assign(up,{preview:null, answers:{}, sent:'{}', unsure:null}); if(up.state!=='undone') up.file=null; at(''); }
+export function closeUpload(){ Object.assign(up,{file:null, preview:null, answers:{}, sent:'{}', unsure:null}); at(''); }

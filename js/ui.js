@@ -11,7 +11,7 @@ export const ui={
   show:[], picking:false,         // Schedule: the names ticked in Show, none for everyone, and whether that menu is open
   sort:{by:'total', down:true},   // Hours: 'name', a month or 'total'
   months:6, offWho:'',            // Days Off: how many months a starter sees, and on a phone whose days the scheduler is marking
-  offSort:{by:'name', down:false}, off:{save:'', why:'', at:0}, // 'name', 'off', 'hours' or a day, and how saving days off went
+  offSort:{by:'name', down:false}, off:{save:'', why:'', at:0, posted:''}, // 'name', 'off', 'hours' or a day, and how saving days off went
   box:null, lastBox:null, typing:false, // Edit Schedule: the box someone is in, the last one, and whether something is being chosen in it
   drawing:false, stale:false,     // stale: the screen wasn't drawn because of that
   fine:[],                        // new names the scheduler said are right
@@ -41,6 +41,9 @@ export function notesOf(y,m,mine){
 export const offOn=(y,m,d)=>{ const all=((known('requests|'+y)||{value:{}}).value)[m]||{}; return Object.keys(all).filter(n=>(all[n]||[]).includes(d)).sort(); };
 // Everyone in the list of starters, and anyone who has shifts
 export const names=()=>{ const t=new Date().getFullYear(); return [...new Set(((known('roster')||{value:[]}).value).concat([ui.year,t,t+1].flatMap(y=>yearShifts(y).map(e=>e.name))))].sort(); };
+
+// A day off can only be added for someone in the list of starters
+export const isListed=n=>!known('roster') || known('roster').value.includes(n);
 
 // The months to choose from: every one with a schedule and the next one, plus the one we are in and the one on screen
 export function monthList(){

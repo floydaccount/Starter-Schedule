@@ -1,7 +1,8 @@
 // Clean Up Names: one person under several spellings becomes one name. The script suggests. Nothing changes until Save.
+import { send } from './backend.js';
 import { everythingChanged } from './data.js';
 import { nmChoices, nmIsSaved, nmKey } from './names-rules.js';
-import { aboutPassword, ask, lookFor, noPassword, tool } from './tools.js';
+import { lookFor, tool } from './tools.js';
 
 // review: what the script found. picks: the answer to a suggestion, by nmKey. renames: the new name, by old name. sent: what the preview was made for
 // state: '' , 'reading', 'working', 'asking' (the preview is on screen), 'saving', 'saved', 'undoing', 'undone', 'checking', or why it didn't work, as in upload.js
@@ -9,14 +10,14 @@ export const nm={review:null, picks:new Map(), renames:new Map(), sent:null, pre
 export const namesBusy=()=>['reading','working','saving','undoing','checking'].includes(nm.state);
 function at(state, why){ nm.state=state; nm.why=why || ''; tool.draw(); }
 
-async function look(){ nm.review=await ask({action:'reviewNames'}); forgetOld(); }
+async function look(){ nm.review=await send({action:'reviewNames'}); forgetOld(); }
 // "after" is what stays on screen once the names are there: 'saved', or why a save didn't work
 export async function showNames(after, why){
-  if(noPassword() || namesBusy()) return;
+  if(namesBusy()) return;
   at('reading');
-  try { await look(); at(after||'',why); } catch(e){ if(aboutPassword(e)) at(''); else if(after) at(after,why); else at(...unread(e)); }
+  try { await look(); at(after||'',why); } catch(e){ if(after) at(after,why); else at(...unread(e)); }
 }
-const unread=e=>e.code==='UNSURE'?['NOT_READ','The website didn’t answer.']:e.code==='NOT_SENT'?['NOT_READ','No connection.']:[e.code,e.message];
+const unread=e=>e.code==='SIGN_IN'?['']:e.code==='UNSURE'?['NOT_READ','The website didn’t answer.']:e.code==='NOT_SENT'?['NOT_READ','No connection.']:[e.code,e.message];
 function forgetOld(){ // answers about names or suggestions that are no longer there
   const keys=nm.review.likely.map(nmKey), names=nm.review.names.map(n=>n.name);
   [...nm.picks.keys()].forEach(k=>{ if(!keys.includes(k)) nm.picks.delete(k); }); [...nm.renames.keys()].forEach(n=>{ if(!names.includes(n)) nm.renames.delete(n); });
@@ -40,10 +41,9 @@ export function discardNames(){ nm.picks.clear(); nm.renames.clear(); at(''); }
 
 // ---- Preview, Save and Undo ----
 export async function previewNames(why){ // resolves to true when there is a preview to show
-  if(noPassword()) return false;
   const c=choices(); nm.sent={version:nm.review.version, merges:c.merges, different:c.different}; at('working');
-  try { nm.preview=await ask({action:'previewNames', ...nm.sent}); at('asking',why); return true; }
-  catch(e){ if(aboutPassword(e)) at(''); else if(e.code==='CHANGED') await showNames('CHANGED'); else at(...unread(e)); return false; }
+  try { nm.preview=await send({action:'previewNames', ...nm.sent}); at('asking',why); return true; }
+  catch(e){ if(e.code==='CHANGED') await showNames('CHANGED'); else at(...unread(e)); return false; }
 }
 async function finished(state){ // the names are read again, and so is everything else on the page
   nm.at=Date.now(); nm.unsure=null; if(state==='saved'){ nm.picks.clear(); nm.renames.clear(); }
@@ -51,17 +51,16 @@ async function finished(state){ // the names are read again, and so is everythin
 }
 export async function saveNames(){ // resolves to true when the preview has to be looked at again
   at('saving');
-  try { await ask({action:'saveNames', ...nm.sent}); await finished('saved'); }
+  try { await send({action:'saveNames', ...nm.sent}); await finished('saved'); }
   catch(e){
-    if(aboutPassword(e)) at(''); else if(e.code==='CHANGED'){ nm.state=''; await showNames('CHANGED'); } else if(e.code==='INVALID') return previewNames(e.message);
+    if(e.code==='SIGN_IN') at(''); else if(e.code==='CHANGED'){ nm.state=''; await showNames('CHANGED'); } else if(e.code==='INVALID') return previewNames(e.message);
     else if(e.code==='UNSURE') await checkSaved(); else at(e.code,e.message); // after PARTIAL only Undo is offered: saving again would mean that Undo can't bring everything back
   }
 }
 export async function undoNames(){
-  if(noPassword()) return;
-  at('undoing');
-  try { nm.skipped=(await ask({action:'undoNames'})).skipped || 0; await finished('undone'); }
-  catch(e){ if(aboutPassword(e)) at(''); else if(e.code==='UNSURE') await checkUndone(); else at('undo '+e.code,e.message); }
+  const was=nm.state; at('undoing');
+  try { nm.skipped=(await send({action:'undoNames'})).skipped || 0; await finished('undone'); }
+  catch(e){ if(e.code==='SIGN_IN') at(was); else if(e.code==='UNSURE') await checkUndone(); else at('undo '+e.code,e.message); }
 }
 function check(isThere, yes, no, again){
   return async quick=>{

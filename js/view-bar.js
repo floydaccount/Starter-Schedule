@@ -2,16 +2,16 @@
 import { changes, canUndo, copy } from './edit.js';
 import { esc } from './escape.js';
 import { nameAnswers, nm } from './names.js';
-import { offCount } from './off.js';
+import { offChanges, offCount } from './off.js';
 import { tool } from './tools.js';
-import { clock, isPhone, ui } from './ui.js';
+import { clock, isPhone, ui, yearShifts } from './ui.js';
 import { title, unanswered, up } from './upload.js';
 
 const link=(act,text)=>`<button class="link" data-act="${act}">${text}</button>`, btn=(act,text)=>`<button class="btn" data-act="${act}">${text}</button>`, throwAway='Discard<span class="only-wide"> changes</span>';
 
 // {say, look: '', 'good' or 'bad', buttons}. What belongs to the screen someone is on comes first. The other one shows when that has nothing to say
 export function bar(){
-  const s=scheduleBar(), o=offBar(), t=ui.tab==='tools'?tool.which==='upload'?uploadBar():namesBar():null; return t || (ui.tab==='off'?o||s:s||o) || {say:''};
+  const s=scheduleBar(), o=offBar(), t=ui.tab==='tools' && tool.open?tool.which==='upload'?uploadBar():namesBar():null; return t || (ui.tab==='off'?o||s:s||o) || {say:''};
 }
 
 function scheduleBar(){
@@ -35,14 +35,19 @@ function scheduleBar(){
     :link('seeChanges','See<span class="only-wide"> changes</span>')+(canUndo() && /PARTIAL|UNSURE/.test(ui.save)?link('undoNow','Undo'):link('discard',throwAway))+btn('save',failed?'Try again':'Save')};
 }
 
+// The scheduler may not look at Days Off again once a month is posted
+export function posted(){
+  const months=ui.role==='admin'?[]:[...new Set(offChanges().filter(c=>yearShifts(c.year).some(e=>e.month===c.month)).map(c=>c.month))];
+  return months.length?` ${months.join(' and ')} ${months.length===1?'is':'are'} already posted, so tell the scheduler too.`:'';
+}
 function offBar(){
   const n=offCount(), s=ui.off.save, still=n===1?'The day is still marked here.':'The days are still marked here.';
   const say={
-    saving:'Saving… keep this page open.', saved:`Saved at ${clock(ui.off.at)}.${ui.role==='admin'?'':' The scheduler sees it now.'}`,
+    saving:'Saving… keep this page open.', saved:`Saved at ${clock(ui.off.at)}.${ui.role==='admin'?'':ui.off.posted || ' The scheduler sees it now.'}`,
     NOT_SENT:`Not saved. No connection. ${still}`, BUSY:`Not saved. Someone else is saving right now. ${still} Try again in a minute.`,
     UNSURE:`The website didn’t answer, so it isn’t certain that this was saved. ${still} Try again.`, PARTIAL:`The save stopped partway. ${still} Try again.`,
     INVALID:`${/nothing (was|has been) saved/i.test(ui.off.why)?'':'Not saved. '}${ui.off.why} ${still}`
-  }[s] || (n?(n===1?'1 day':n+' days')+' not saved':'');
+  }[s] || (n?(n===1?'1 day':n+' days')+' not saved.'+posted():'');
   if(!say) return null;
   return {say, look:s==='saved'?'good':/^[A-Z]/.test(s)?'bad':'', buttons:s==='saving'?'':s==='saved'?link('offClose','Close'):link('offDiscard','Discard')+btn('offSave',s?'Try again':'Save')};
 }
@@ -52,7 +57,7 @@ function uploadBar(){
   const p=up.preview, T=p?title():'', s=up.state, left=p?unanswered().length:0, n=p?(p.changes||[]).length:0, no='Not published.', still='Your file is still here.';
   const [say,look,buttons]={
     reading:[p?'Updating the preview…':'Reading your workbook… this can take up to a minute.'], publishing:[`Publishing ${T}… keep this page open.`], undoing:[`Putting ${T} back… keep this page open.`],
-    checking:['The website didn’t answer. Checking what happened… keep this page open.'],
+    looking:[`Looking at ${T}…`], checking:['The website didn’t answer. Checking what happened… keep this page open.'],
     FILE:[up.why,'bad'], NOT_READ:[up.why+' Nothing has changed.','bad',btn('upRetry',AGAIN)],
     published:[up.same?`The website already had all of ${T}, so nothing had to be saved.`:`${T} published at ${clock(up.at)}. Everyone sees it now.`,'good',link('seeMonth','See '+T.split(' ')[0])+(up.same?'':link('upUndo','Undo'))+link('upClose','Close')],
     undone:[`${T} is back to how it was before. Everyone sees it now.`,'good',link('seeMonth','See '+T.split(' ')[0])+link('upClose','Close')],
@@ -77,7 +82,7 @@ function uploadBar(){
 function namesBar(){
   const s=nm.state, n=nameAnswers(), still=n?' Your answers are still here.':'', undo=nm.review && nm.review.lastChange?'<button class="link only-phone" data-act="nmUndo">Undo</button>':''; // on a computer it is beside the names
   const [say,look,buttons]={
-    reading:['Looking at the names…'], working:['Working out what will change…'], saving:['Saving the names… keep this page open.'], undoing:['Putting the names back… keep this page open.'],
+    reading:nm.review?['Looking at the names…']:[], working:['Working out what will change…'], saving:['Saving the names… keep this page open.'], undoing:['Putting the names back… keep this page open.'],
     checking:['The website didn’t answer. Checking what happened… keep this page open.'],
     saved:[`Names saved at ${clock(nm.at)}. Everyone sees them now.`,'good',undo+link('nmClose','Close')],
     undone:['The names are back to how they were.'+(nm.skipped?` ${nm.skipped===1?'1 shift was':nm.skipped+' shifts were'} replaced since then, so ${nm.skipped===1?'it was':'they were'} left alone.`:''),'good',link('nmClose','Close')],

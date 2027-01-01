@@ -1,14 +1,16 @@
-// Signing in: which password opens what, and remembering someone on this phone or computer.
-// The passwords are still in this file, so anyone who looks for them can find them. When the script checks them, only checkPassword changes.
-const PASSWORDS={wilddunes:'starter', schedule:'admin'}, ME='starter-schedule|me';
+// Signing in. The password goes to the script once, which answers with a role and a key that stands for it. This phone or computer keeps
+// the key, never the password. A key runs out: a starter's after 60 days, the scheduler's and the one for Tools after 12 hours.
+import { access, send } from './backend.js';
 
-// 'starter', 'admin' or '' when the password is wrong. It fails when there is no answer
-export async function checkPassword(text){ const typed=text.trim(); return Object.hasOwn(PASSWORDS,typed)?PASSWORDS[typed]:''; }
+const OURS='starter-schedule|', ME=OURS+'me';
 
-// A starter stays signed in. The scheduler is asked for the password again when the browser is reopened
-export function remember(role, who){
-  if(role==='starter') localStorage.setItem(ME,JSON.stringify({role, who, asked:true}));
-  else sessionStorage.setItem(ME,JSON.stringify({role}));
+// {role: 'starter', 'scheduler' or 'tools', key}. Fails with BAD_PASSWORD, NOT_SENT, UNSURE or another reason of the script
+export async function signIn(typed){ const a=await send({action:'signIn', password:typed}); return {role:a.role, key:a.key}; }
+
+// me: {role, key, who, asked}. A starter stays signed in. The scheduler is asked for the password again when the browser is reopened
+export function remember(me){ access.key=me.key; (me.role==='starter'?localStorage:sessionStorage).setItem(ME,JSON.stringify(me)); }
+export function remembered(){
+  const me=JSON.parse(sessionStorage.getItem(ME) || localStorage.getItem(ME) || 'null') || {}; access.key=me.key || ''; return me;
 }
-export const remembered=()=>JSON.parse(sessionStorage.getItem(ME) || localStorage.getItem(ME) || 'null');
-export function forget(){ localStorage.removeItem(ME); sessionStorage.removeItem(ME); }
+// Signing out also takes away the schedule that was kept here
+export function forget(){ sessionStorage.removeItem(ME); Object.keys(localStorage).filter(k=>k.startsWith(OURS)).forEach(k=>localStorage.removeItem(k)); }
