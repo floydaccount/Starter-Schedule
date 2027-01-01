@@ -12,8 +12,8 @@ export function whoAreYou(){
 }
 
 const daysTo=e=>{ const t=now(); return Math.round((dateOf(e.y,e.month,e.d)-dateOf(t.year,t.month,t.day))/864e5); };
-function nextShift(e, all){ // when, where, and who else works that day
-  const away=daysTo(e), day=short(e.y,e.month,e.d), others=all.filter(x=>x.month===e.month && dayOf(x)===e.d && x.name!==ui.who);
+function nextShift(e, all){ // when, where, and who else is at that course then
+  const away=daysTo(e), day=short(e.y,e.month,e.d), others=all.filter(x=>x.month===e.month && dayOf(x)===e.d && x.course===e.course && x.name!==ui.who);
   return `<p class="big">${esc(away===0?'Today':away===1?'Tomorrow':day)}, ${esc(e.shift)}</p><p class="sub"><b class="${esc(e.course.toLowerCase())}">${esc(e.course+' '+e.slot)}</b>, ${away<2?esc(day):'in '+away+' days'}</p>`
     +noteLines(notesOn(e.y,e.month,e.d).filter(n=>n.course===e.course))+(others.length?'<h3>Also working</h3>'+crew(others,e.y,e.month,e.d,{noOpen:true}):'');
 }

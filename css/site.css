@@ -76,7 +76,7 @@ header{position:sticky;top:0;z-index:10;background:var(--green);color:var(--gold
 
 /* My Shifts */
 .my h2{font-size:18px;margin:0 0 3px;} .next h3{font-size:16px;font-weight:normal;color:var(--soft);margin:6px 0 2px;} .soon{display:grid;gap:14px;padding:10px 0 6px;} .big{font-size:28px;line-height:1.15;font-weight:bold;color:var(--green);}
-.next{background:var(--card);border:1px solid var(--rule);border-left:6px solid var(--rule);padding:8px 10px 10px;} .next.links{border-left-color:var(--links);} .next.harbor{border-left-color:var(--harbor);} .next .note{margin-top:4px;} .now .crew{margin-top:4px;} .my .sum b{white-space:nowrap;}
+.next{background:var(--card);border:1px solid var(--rule);border-left:6px solid var(--rule);padding:8px 10px 10px;} .next.links{border-left-color:var(--links);} .next.harbor{border-left-color:var(--harbor);} .next .note{margin-top:4px;} .next .crew{grid-template-columns:1fr;} .next .crew > div:empty{display:none;} .now .crew{margin-top:4px;} .my .sum b{white-space:nowrap;}
 
 /* What is not saved, and the questions */
 #save-bar{position:fixed;left:0;right:0;bottom:var(--tabs);z-index:31;background:var(--card);border-top:3px dashed var(--green);padding:6px 12px;display:flex;flex-wrap:wrap;align-items:center;gap:2px 16px;} #save-bar [role=status]{flex:1 1 150px;font-weight:bold;} #save-bar small{font-size:16px;}
