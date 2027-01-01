@@ -1,5 +1,6 @@
 // Changes to who works which shift, shared by the Scheduler and the matrix.
 import { MDAYS } from './dates.js';
+import { esc } from './escape.js';
 import { state } from './state.js';
 
 export function aSlot(month,dateStr,course,slot,name){
@@ -64,7 +65,7 @@ export function checkConsecutiveWarning(month, day, name){
   if(next1 && next2) warningDays.push(day+', '+(day+1)+', '+(day+2));
 
   var warnMsg = warningDays.length > 0
-    ? '&#9888; CONSECUTIVE DAYS WARNING: '+name+' would work 3+ days in a row (days '+warningDays[0]+'). Scheduler can override.'
+    ? '&#9888; CONSECUTIVE DAYS WARNING: '+esc(name)+' would work 3+ days in a row (days '+warningDays[0]+'). Scheduler can override.'
     : '';
 
   // Show in persistent top banner (always visible)

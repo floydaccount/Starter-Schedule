@@ -1,4 +1,5 @@
 // By Person tab: everything one starter works in the chosen year.
+import { esc } from './escape.js';
 import { readSchedule } from './schedule-data.js';
 import { buildTable, buildTotals } from './schedule-table.js';
 
@@ -13,7 +14,7 @@ export function selectPerson(name){
     if(myToken!==personToken) return;
     var rows=all.filter(function(e){return e.name===name;});
     c.textContent=rows.length+' shift'+(rows.length!==1?'s':'')+' scheduled';
-    d.innerHTML='<div id="person-name">'+name+'</div>'+buildTable(rows,false)+'<div class="totals-bar">'+buildTotals(rows)+'</div>';
+    d.innerHTML='<div id="person-name">'+esc(name)+'</div>'+buildTable(rows,false)+'<div class="totals-bar">'+buildTotals(rows)+'</div>';
   }).catch(function(){
     if(myToken===personToken) d.innerHTML='<div class="empty">Error loading the schedule. Please try again.</div>';
   });

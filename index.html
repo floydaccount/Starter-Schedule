@@ -5,48 +5,49 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Starter Schedule</title>
-<link rel="stylesheet" href="css/site.css?v=8ece69d2">
-<link rel="stylesheet" href="css/upload.css?v=8ece69d2">
+<link rel="stylesheet" href="css/site.css?v=c15d26f2">
+<link rel="stylesheet" href="css/upload.css?v=c15d26f2">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <!-- Browsers keep files for a while, so an update could mix old and new ones. The v= changes with every update.
      tests/site.test.mjs checks that every module is listed here and says what v should be. -->
 <script type="importmap">
 { "imports": {
-  "./js/assignments.js":       "./js/assignments.js?v=8ece69d2",
-  "./js/backend.js":           "./js/backend.js?v=8ece69d2",
-  "./js/config.js":            "./js/config.js?v=8ece69d2",
-  "./js/course-notes.js":      "./js/course-notes.js?v=8ece69d2",
-  "./js/csv-upload.js":        "./js/csv-upload.js?v=8ece69d2",
-  "./js/dates.js":             "./js/dates.js?v=8ece69d2",
-  "./js/days-off.js":          "./js/days-off.js?v=8ece69d2",
-  "./js/excel-download.js":    "./js/excel-download.js?v=8ece69d2",
-  "./js/hours.js":             "./js/hours.js?v=8ece69d2",
-  "./js/login.js":             "./js/login.js?v=8ece69d2",
-  "./js/matrix.js":            "./js/matrix.js?v=8ece69d2",
-  "./js/names-cards.js":      "./js/names-cards.js?v=8ece69d2",
-  "./js/names-rules.js":      "./js/names-rules.js?v=8ece69d2",
-  "./js/names.js":            "./js/names.js?v=8ece69d2",
-  "./js/person.js":            "./js/person.js?v=8ece69d2",
-  "./js/requests-calendar.js": "./js/requests-calendar.js?v=8ece69d2",
-  "./js/requests-view.js":     "./js/requests-view.js?v=8ece69d2",
-  "./js/schedule-data.js":     "./js/schedule-data.js?v=8ece69d2",
-  "./js/schedule-table.js":    "./js/schedule-table.js?v=8ece69d2",
-  "./js/scheduler-list.js":    "./js/scheduler-list.js?v=8ece69d2",
-  "./js/scheduler-month.js":   "./js/scheduler-month.js?v=8ece69d2",
-  "./js/scheduler.js":         "./js/scheduler.js?v=8ece69d2",
-  "./js/search.js":            "./js/search.js?v=8ece69d2",
-  "./js/starters.js":          "./js/starters.js?v=8ece69d2",
-  "./js/state.js":             "./js/state.js?v=8ece69d2",
-  "./js/tabs.js":              "./js/tabs.js?v=8ece69d2",
-  "./js/up-screen.js":        "./js/up-screen.js?v=8ece69d2",
-  "./js/upload-cards.js":      "./js/upload-cards.js?v=8ece69d2",
-  "./js/upload-request.js":    "./js/upload-request.js?v=8ece69d2",
-  "./js/upload-state.js":      "./js/upload-state.js?v=8ece69d2",
-  "./js/upload.js":            "./js/upload.js?v=8ece69d2",
-  "./js/year.js":              "./js/year.js?v=8ece69d2"
+  "./js/assignments.js":       "./js/assignments.js?v=c15d26f2",
+  "./js/backend.js":           "./js/backend.js?v=c15d26f2",
+  "./js/config.js":            "./js/config.js?v=c15d26f2",
+  "./js/course-notes.js":      "./js/course-notes.js?v=c15d26f2",
+  "./js/csv-upload.js":        "./js/csv-upload.js?v=c15d26f2",
+  "./js/dates.js":             "./js/dates.js?v=c15d26f2",
+  "./js/days-off.js":          "./js/days-off.js?v=c15d26f2",
+  "./js/escape.js":            "./js/escape.js?v=c15d26f2",
+  "./js/excel-download.js":    "./js/excel-download.js?v=c15d26f2",
+  "./js/hours.js":             "./js/hours.js?v=c15d26f2",
+  "./js/login.js":             "./js/login.js?v=c15d26f2",
+  "./js/matrix.js":            "./js/matrix.js?v=c15d26f2",
+  "./js/names-cards.js":      "./js/names-cards.js?v=c15d26f2",
+  "./js/names-rules.js":      "./js/names-rules.js?v=c15d26f2",
+  "./js/names.js":            "./js/names.js?v=c15d26f2",
+  "./js/person.js":            "./js/person.js?v=c15d26f2",
+  "./js/requests-calendar.js": "./js/requests-calendar.js?v=c15d26f2",
+  "./js/requests-view.js":     "./js/requests-view.js?v=c15d26f2",
+  "./js/schedule-data.js":     "./js/schedule-data.js?v=c15d26f2",
+  "./js/schedule-table.js":    "./js/schedule-table.js?v=c15d26f2",
+  "./js/scheduler-list.js":    "./js/scheduler-list.js?v=c15d26f2",
+  "./js/scheduler-month.js":   "./js/scheduler-month.js?v=c15d26f2",
+  "./js/scheduler.js":         "./js/scheduler.js?v=c15d26f2",
+  "./js/search.js":            "./js/search.js?v=c15d26f2",
+  "./js/starters.js":          "./js/starters.js?v=c15d26f2",
+  "./js/state.js":             "./js/state.js?v=c15d26f2",
+  "./js/tabs.js":              "./js/tabs.js?v=c15d26f2",
+  "./js/up-screen.js":        "./js/up-screen.js?v=c15d26f2",
+  "./js/upload-cards.js":      "./js/upload-cards.js?v=c15d26f2",
+  "./js/upload-request.js":    "./js/upload-request.js?v=c15d26f2",
+  "./js/upload-state.js":      "./js/upload-state.js?v=c15d26f2",
+  "./js/upload.js":            "./js/upload.js?v=c15d26f2",
+  "./js/year.js":              "./js/year.js?v=c15d26f2"
 } }
 </script>
-<script type="module" src="js/main.js?v=8ece69d2"></script>
+<script type="module" src="js/main.js?v=c15d26f2"></script>
 </head>
 <body>
 <div id="login-screen">

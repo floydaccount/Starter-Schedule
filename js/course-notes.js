@@ -1,5 +1,6 @@
 // Schedule tab: Course Notes.
 import { apiRead } from './backend.js';
+import { esc } from './escape.js';
 import { state } from './state.js';
 
 export function renderCourseNotes(){
@@ -72,21 +73,21 @@ function buildNotesTable(month, notes){
 
     // Month group header row for All Months view
     if(month === 'All' && m !== lastMonth){
-      html += '<tr><td colspan="4" style="background:#e8f5ed;color:#1a3a1a;font-weight:bold;padding:8px 14px;border:1px solid #c8dfc8;font-size:14px;">'+m+' '+state.year+'</td></tr>';
+      html += '<tr><td colspan="4" style="background:#e8f5ed;color:#1a3a1a;font-weight:bold;padding:8px 14px;border:1px solid #c8dfc8;font-size:14px;">'+esc(m)+' '+state.year+'</td></tr>';
       lastMonth = m;
     }
 
     html += '<tr style="background:'+bg+';">';
     if(month === 'All'){
-      html += '<td style="padding:8px 14px;border:1px solid #e0d8c8;color:#888;font-size:12px;">'+m.substring(0,3)+'</td>';
+      html += '<td style="padding:8px 14px;border:1px solid #e0d8c8;color:#888;font-size:12px;">'+esc(m.substring(0,3))+'</td>';
     }
-    html += '<td style="padding:8px 14px;border:1px solid #e0d8c8;font-weight:bold;">'+dayName+' '+m.substring(0,3)+' '+n.day+'</td>';
+    html += '<td style="padding:8px 14px;border:1px solid #e0d8c8;font-weight:bold;">'+dayName+' '+esc(m.substring(0,3)+' '+n.day)+'</td>';
     html += '<td style="padding:8px 14px;border:1px solid #e0d8c8;">';
     if(n.course === 'Links') html += '<span style="background:#e8f5e8;color:#1a6b3a;border-radius:10px;padding:2px 10px;font-size:12px;font-weight:bold;">Links</span>';
     else if(n.course === 'Harbor') html += '<span style="background:#e8f0ff;color:#1a4a8a;border-radius:10px;padding:2px 10px;font-size:12px;font-weight:bold;">Harbor</span>';
-    else html += '<span style="background:#f0f0f0;border-radius:10px;padding:2px 10px;font-size:12px;">'+n.course+'</span>';
+    else html += '<span style="background:#f0f0f0;border-radius:10px;padding:2px 10px;font-size:12px;">'+esc(n.course)+'</span>';
     html += '</td>';
-    html += '<td style="padding:8px 14px;border:1px solid #e0d8c8;color:#444;">'+n.note+'</td>';
+    html += '<td style="padding:8px 14px;border:1px solid #e0d8c8;color:#444;">'+esc(n.note)+'</td>';
     html += '</tr>';
   });
 

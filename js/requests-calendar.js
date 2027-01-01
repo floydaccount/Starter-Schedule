@@ -1,5 +1,6 @@
 // All requests: Calendar View, and the summary table under both views.
 import { MDAYS, MSTART } from './dates.js';
+import { esc } from './escape.js';
 import { state } from './state.js';
 
 export function buildSummaryTable(month, requests){
@@ -13,7 +14,7 @@ export function buildSummaryTable(month, requests){
       var sorted = days.slice().sort(function(a,b){return a-b;});
       var list = sorted.map(function(d){ var dt=new Date(state.year,monthIdx,d); return dh[dt.getDay()]+' '+d; }).join(', ');
       rows += '<tr class="'+(rowNum%2===0?'even':'odd')+'">';
-      rows += '<td style="font-weight:bold">'+name+'</td><td>'+list+'</td>';
+      rows += '<td style="font-weight:bold">'+esc(name)+'</td><td>'+esc(list)+'</td>';
       rows += '<td style="text-align:center;font-weight:bold">'+days.length+'</td></tr>';
     }
   });
@@ -47,7 +48,7 @@ export function renderCalendarContent(month, requests){
     var hasReq = offNames.length > 0;
     calHtml += '<div class="req-cal-cell'+(hasReq?' has-requests':'')+'">';
     calHtml += '<div class="req-day-num">'+d+'</div><div class="req-day-name">'+dh[dt.getDay()]+'</div>';
-    offNames.forEach(function(n){ calHtml += '<span class="req-name-tag">'+n+'</span>'; });
+    offNames.forEach(function(n){ calHtml += '<span class="req-name-tag">'+esc(n)+'</span>'; });
     calHtml += '</div>';
   }
   calHtml += '</div>';

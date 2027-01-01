@@ -104,3 +104,10 @@ test('no shifts or starter names are written into the page', () => {
   assert.ok(!modules.includes('js/schedule-2026.js'));
   for (const file of ['index.html', ...modules]) assert.doesNotMatch(read(file), /[{,] *(shift|name): ?["']\w/, file);
 });
+
+test('names, notes and times are escaped before they go into HTML', async () => {
+  const { esc } = await import('data:text/javascript,' + encodeURIComponent(read('js/escape.js')));
+  assert.equal(esc(`<img src=x onerror="alert('hi')"> & Co`), '&lt;img src=x onerror=&quot;alert(&#39;hi&#39;)&quot;&gt; &amp; Co');
+  assert.equal(esc(undefined), '');
+  for (const f of list('js/', '.js')) assert.doesNotMatch(read(f), /<[^'\n]*>' ?\+ ?\w+\.(name|note|shift|course)\b/, f);
+});

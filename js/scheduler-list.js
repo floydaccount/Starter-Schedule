@@ -1,5 +1,6 @@
 // Scheduler tab: Day List.
 import { DNAMES, MDAYS } from './dates.js';
+import { esc } from './escape.js';
 import { state } from './state.js';
 
 // The dropdowns and shift boxes here only show the month: changing one has never had any effect.
@@ -22,7 +23,7 @@ export function renderSchedUI(month){
     for(var ci=0;ci<2;ci++){
       var course=courses[ci];
       html+='<div class="sched-course"><h4 class="'+course.toLowerCase()+'">'+course+' Course</h4>';
-      if(offToday.length>0)html+='<div class="unavail-list">Unavailable: '+offToday.join(', ')+'</div>';
+      if(offToday.length>0)html+='<div class="unavail-list">Unavailable: '+esc(offToday.join(', '))+'</div>';
       for(var si=0;si<2;si++){
         var slot=slots[si],key=month+'|'+dateStr+'|'+course+'|'+slot,asgn=state.schedAssignments[key]||{name:'',shift:''};
         var aToday=[];
@@ -32,9 +33,9 @@ export function renderSchedUI(month){
           +'<span style="font-size:11px;color:#888;min-width:32px">'+slot+':</span>'
           +'<select style="flex:1;padding:4px 6px;border-radius:6px;border:1px solid #c8b87a;font-size:12px;font-family:Georgia,serif;">'
           +'<option value="">-- Assign --</option>';
-        for(var ni=0;ni<sAvail.length;ni++)html+='<option value="'+sAvail[ni]+'"'+(sAvail[ni]===asgn.name?' selected':'')+'>'+sAvail[ni]+'</option>';
+        for(var ni=0;ni<sAvail.length;ni++)html+='<option value="'+esc(sAvail[ni])+'"'+(sAvail[ni]===asgn.name?' selected':'')+'>'+esc(sAvail[ni])+'</option>';
         html+='</select>'
-          +'<input type="text" placeholder="e.g. 7-3" value="'+(asgn.shift||'')+'" '
+          +'<input type="text" placeholder="e.g. 7-3" value="'+esc(asgn.shift)+'" '
           +'style="width:76px;padding:4px 6px;border-radius:6px;border:1px solid #c8b87a;font-size:12px;font-family:Georgia,serif;"></div>';
       }
       html+='</div>';
