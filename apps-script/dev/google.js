@@ -1,6 +1,7 @@
 // Works with the throwaway Google test project. Never touches the live script.
 //   node apps-script/dev/google.js push     copy the backend and the test hooks there and redeploy
 //   node apps-script/dev/google.js reset    load the test Sheet with data (real months if they are on this computer)
+//   node apps-script/dev/google.js time     time the answers the page asks for (change nothing)
 //   node apps-script/dev/google.js url      print the test web address
 // The project's IDs are in dev/.test-project.json, which Git ignores.
 const fs = require('fs');
@@ -113,6 +114,23 @@ function realTabs(leaveOut) {
   };
 }
 
+// Middle of several runs, as the page sees each answer and as measured inside the script
+async function timeAnswers(times = 7) {
+  const middle = list => list.slice().sort((a, b) => a - b)[Math.floor(list.length / 2)];
+  const asked = {'nothing (start only)': {action: 'none'}, 'one month': {action: 'getSchedule', month: 'July', year: 2026}, 'a year': {action: 'getYear', year: 2026},
+    'all course notes': {action: 'getCourseNotes', month: ''}, requests: {action: 'getRequests', month: 'July', year: 2026}, 'starter list': {action: 'getRoster'}};
+  for (const [name, params] of Object.entries(asked)) {
+    const took = [];
+    for (let i = 0; i < times; i++) {
+      const start = Date.now();
+      await (await fetch(project().url + '?' + new URLSearchParams(params))).text();
+      took.push(Date.now() - start);
+    }
+    console.log(name.padEnd(22), String(middle(took)).padStart(5), 'ms   ', took.join(' '));
+  }
+  for (const [name, took] of Object.entries(await hook('timeSteps', {times}))) console.log('  ' + name.padEnd(20), String(middle(took)).padStart(5), 'ms   ', took.join(' '));
+}
+
 module.exports = {project, post, hook, realTabs, HEADERS, PASSWORD};
 
 if (require.main === module) {
@@ -120,8 +138,9 @@ if (require.main === module) {
   const commands = {
     push: async () => { await push(); console.log('Pushed, and Google is serving it.'); },
     reset: async () => { await hook('reset', {tabs: realTabs(rest.join(' '))}); console.log('The test Sheet is reset.'); },
+    time: () => timeAnswers(),
     url: async () => console.log(project().url)
   };
-  if (!commands[command]) throw new Error('Use push, reset or url');
+  if (!commands[command]) throw new Error('Use push, reset, time or url');
   commands[command]().catch(err => { console.error(err.message); process.exitCode = 1; });
 }

@@ -52,7 +52,7 @@ function reset_(tabs) {
     sheet.getRange(1, 1, sheet.getMaxRows(), sheet.getMaxColumns()).setNumberFormat('General');
     writeRows(sheet, tabs[name], 0);
   });
-  PropertiesService.getScriptProperties().setProperties({ADMIN_PASSWORD: TEST_PASSWORD_, SHEET_ID: 'the test Sheet'});
+  PropertiesService.getScriptProperties().setProperties({ADMIN_PASSWORD: TEST_PASSWORD_, SHEET_ID: 'the test Sheet'}, true);
   CacheService.getScriptCache().remove('wrongPasswords');
   SpreadsheetApp.flush();
 }
@@ -111,6 +111,61 @@ var TESTS_ = {
     try { return PASSWORD_ACTIONS[body.request.action](body.request); } catch (err) { return err.stack; }
   },
 
+  // How long each step of answering a read takes, in milliseconds, several times over.
+  timeSteps: function(body) {
+    var steps = {};
+    function time(name, work) {
+      var start = Date.now();
+      var result = work();
+      (steps[name] = steps[name] || []).push(Date.now() - start);
+      return result;
+    }
+    for (var i = 0; i < body.times; i++) {
+      var ss = time('open the Sheet', function() { return SpreadsheetApp.getActiveSpreadsheet(); });
+      var sheet = time('find the tab', function() { return ss.getSheetByName('Assigned Schedule'); });
+      var range = time('find its size', function() { return sheet.getDataRange(); });
+      time('getValues', function() { return range.getValues(); });
+      time('getDisplayValues', function() { return range.getDisplayValues(); });
+      time('Script Property', function() { return PropertiesService.getScriptProperties().getProperty('SHEET_ID'); });
+      var cache = CacheService.getScriptCache();
+      time('cache put, 90 KB', function() { cache.put('probe', new Array(90001).join('x'), 60); });
+      time('cache get, 90 KB', function() { return cache.get('probe'); });
+      ['getSchedule', 'getYear', 'getCourseNotes', 'getRequests', 'getRoster'].forEach(function(action) {
+        time(action + ' in all', function() { return handleRequest({parameter: {action: action, month: action === 'getCourseNotes' ? '' : 'July', year: '2026'}}); });
+      });
+    }
+    return steps;
+  },
+
+  // Runs requests and counts their trips to the Sheet. Each one takes about a fifth of a second, so that is
+  // what makes an answer slow. The real Sheet does the work; this only watches.
+  countTrips: function(body) {
+    var trips = ['getDataRange', 'getValues', 'getDisplayValues', 'getLastRow', 'setValues', 'setNumberFormat', 'appendRow', 'deleteRow', 'deleteRows'];
+    var realApp = SpreadsheetApp, counts;
+    function watch(object) {
+      return new Proxy({}, {get: function(target, name) {
+        if (typeof object[name] !== 'function') return object[name];
+        return function() {
+          var result = object[name].apply(object, arguments);
+          var label = name === 'getSheetByName' ? 'open ' + arguments[0] : name;
+          if (name === 'getSheetByName' || trips.indexOf(name) >= 0) counts[label] = (counts[label] || 0) + 1;
+          return result && typeof result === 'object' && !Array.isArray(result) ? watch(result) : result;
+        };
+      }});
+    }
+    try {
+      SpreadsheetApp = watch(realApp);
+      return body.requests.map(function(request) {
+        counts = {};
+        if (request.password) handleUpload(request);
+        else handleRequest({parameter: request});
+        return counts;
+      });
+    } finally {
+      SpreadsheetApp = realApp;
+    }
+  },
+
   // Holds the save lock, as another save would.
   holdLock: function(body) {
     var lock = LockService.getScriptLock();
@@ -153,17 +208,34 @@ var TESTS_ = {
     });
   },
 
+  // Runs lists of steps, each from a fresh Sheet. A step names a request, and can break one of its writes, or
+  // that write and all later ones (forGood) so the old rows can't be put back.
+  runSteps: function(body) {
+    return body.runs.map(function(steps) {
+      reset_(body.tabs);
+      var before = contents_();
+      var replies = steps.map(function(step) {
+        var request = body.requests[step.request];
+        if (!request.password) return ask_(handleRequest, request);
+        return step.write ? withBrokenWrite_(request, step.write, 'after', step.forGood) : JSON.parse(handleUpload(request).getContent());
+      });
+      var last = replies[replies.length - 1];
+      return {replies: replies.map(function(r) { return r.code || r.status; }), restored: last.restored, asBefore: sameRows_(contents_(), before)};
+    });
+  },
+
   // Runs the same requests through the script that is live today and through this one.
   // The Sheet is compared after each change and at the end of each run of reads.
   compareWithLive: function(body) {
     function run(handler) {
       reset_(body.tabs);
+      (body.typed || []).forEach(function(cell) { sheet_().getSheetByName(cell.tab).getRange(cell.row, cell.column).setValue(cell.text); });
       return body.requests.map(function(params, i) {
         var reply = ask_(handler, params);
         var next = body.requests[i + 1];
         if (next && /^get/.test(params.action) && /^get/.test(next.action)) return {reply: reply, tabs: {}};
         var tabs = contents_();
-        (tabs.Requests || []).forEach(function(row, i) { if (i) row[3] = 'time'; });
+        (tabs.Requests || []).forEach(function(row, i) { if (i) row[3] = isDate(row[3]) ? 'a time' : 'text'; });
         return {reply: reply, tabs: tabs};
       });
     }
