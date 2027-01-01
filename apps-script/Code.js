@@ -1,5 +1,6 @@
-// The Sheet's ID is kept in Script Properties, not in this public repo.
-var SHEET_ID = PropertiesService.getScriptProperties().getProperty('SHEET_ID');
+// The Sheet's ID and the passwords are kept in Script Properties, not in this public repo.
+var SETTINGS = PropertiesService.getScriptProperties().getProperties();
+var SHEET_ID = SETTINGS.SHEET_ID;
 // Rows with no Year in Assigned Schedule / Course Notes are treated as this year.
 var DEFAULT_YEAR = 2026;
 
@@ -18,11 +19,54 @@ function doGet(e) {
 }
 
 function doPost(e) {
-  var upload = uploadRequest(e);
-  var result = upload ? handleUpload(upload) : handleRequest(e);
+  var body = jsonBody(e);
+  var result = body ? handlePost(body) : handleRequest(e);
   return ContentService
     .createTextOutput(result.getContent())
     .setMimeType(ContentService.MimeType.JSON);
+}
+
+// What a POST sends as JSON, or null. Passwords and keys are only ever accepted here, never from a web address.
+function jsonBody(e) {
+  var body = null;
+  try {
+    body = JSON.parse(e.postData.contents);
+  } catch (err) {
+    // Not JSON. Don't log err: its message can quote the body.
+  }
+  return body && typeof body.action === 'string' ? body : null;
+}
+
+function handlePost(body) {
+  if (body.action === 'signIn') return answer(function() { return signIn(body); });
+  if (has(PASSWORD_ACTIONS, body.action)) {
+    // The page sends a key. The page before signing in sends the password itself. A key that ran out must not
+    // count as a wrong password, because too many of those stop uploads for everyone.
+    var byKey = roleOf(body.key) === 'tools' || (body.key !== undefined && body.password === undefined);
+    return (byKey && keyRefusal(body.action, body.key)) || answer(function() {
+      if (!byKey) checkPassword(body.password);
+      return PASSWORD_ACTIONS[body.action](body);
+    });
+  }
+  if (has(KEY_ACTIONS, body.action)) {
+    return refusal(body.action, body.key) || answer(function() { return KEY_ACTIONS[body.action](body); });
+  }
+  return handleRequest({parameter: asParameters(body), key: body.key});
+}
+
+function has(list, name) {
+  return Object.prototype.hasOwnProperty.call(list, name);
+}
+
+// A JSON request as the older requests get theirs from a web address: everything as text
+function asParameters(body) {
+  var params = {};
+  Object.keys(body).forEach(function(name) {
+    var value = body[name];
+    if (name === 'key' || value === null) return;
+    params[name] = typeof value === 'object' ? JSON.stringify(value) : String(value);
+  });
+  return params;
 }
 
 // Year asked for by the page (null if the page didn't send one)
@@ -91,6 +135,8 @@ function out(obj) {
 // Actions that change the Sheet take turns, so two saves can't mix.
 function handleRequest(e) {
   var action = e.parameter.action;
+  var refused = refusal(action, e.key);
+  if (refused) return refused;
   if (action === 'getRoster') return getRoster();
   if (['submitRequest', 'clearMonth', 'appendEntries', 'saveCourseNote'].indexOf(action) < 0) return handleAction(e);
   try {
@@ -127,7 +173,7 @@ function handleAction(e) {
       // to the Sheet takes time.
       if (dayArray.length) {
         var newRows = dayArray.map(function(day) {
-          return [name, month, day, new Date().toLocaleString(), year === null ? '' : year];
+          return [asTypedText(name), asTypedText(month), day, new Date().toLocaleString(), year === null ? '' : year];
         });
         var short = data.length + newRows.length - sheet.getMaxRows();
         if (short > 0) sheet.insertRowsAfter(sheet.getMaxRows(), short);
@@ -154,6 +200,7 @@ function handleAction(e) {
       var sheet = ss.getSheetByName('Requests');
       var month = params.month;
       var data = sheet.getDataRange().getValues();
+      if (!month) return out({status:'success', requests:daysOffByMonth(data.slice(1), year)});
       var requests = {};
       for (var i = 1; i < data.length; i++) {
         var ry = data[i][4];
@@ -186,7 +233,7 @@ function handleAction(e) {
         }
       }
       sheet.clearContents();
-      sheet.getRange(1, 1, keepRows.length, keepRows[0].length).setValues(keepRows);
+      sheet.getRange(1, 1, keepRows.length, keepRows[0].length).setValues(keepRows.map(function(row) { return row.map(asTypedText); }));
       return out({status:'success', kept:keepRows.length-1});
     }
 
@@ -212,7 +259,7 @@ function handleAction(e) {
       });
       if (newRows.length > 0) {
         var lastRow = sheet.getLastRow();
-        sheet.getRange(lastRow + 1, 1, newRows.length, 7).setValues(newRows);
+        sheet.getRange(lastRow + 1, 1, newRows.length, 7).setValues(newRows.map(function(row) { return row.map(asTypedText); }));
       }
       return out({status:'success', saved:newRows.length});
     }
@@ -231,7 +278,8 @@ function handleAction(e) {
     if (action === 'getCourseNotes') {
       var sheet = ss.getSheetByName('Course Notes');
       if (!sheet) return out({status:'success', notes:[]});
-      var data = sheet.getDataRange().getValues();
+      // A note such as "10-2" may have become a date in the Sheet, so give the text people see there.
+      var data = withoutDates(sheet.getDataRange(), 4);
       var notes = [];
       var month = params.month || '';
       for (var i = 1; i < data.length; i++) {
@@ -264,7 +312,7 @@ function handleAction(e) {
         }
       }
       if (note) {
-        sheet.appendRow([month, day, course, note, saveYear]);
+        sheet.appendRow([month, day, course, note, saveYear].map(asTypedText));
       }
       return out({status:'success'});
     }

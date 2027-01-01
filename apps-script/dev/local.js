@@ -6,7 +6,7 @@ const path = require('path');
 const vm = require('vm');
 const zlib = require('zlib');
 
-const FILES = ['Code.js', 'Xlsx.js', 'Parser.js', 'Upload.js', 'Names.js'];
+const FILES = ['Code.js', 'Xlsx.js', 'Parser.js', 'Upload.js', 'Names.js', 'Month.js', 'DaysOff.js', 'SignIn.js'];
 
 // Stands in for Utilities.unzip. Real Google was compared with this on all three real workbooks.
 function unzip(bytes) {
@@ -34,7 +34,7 @@ function unzip(bytes) {
 function loadBackend() {
   const context = vm.createContext({
     console,
-    PropertiesService: {getScriptProperties: () => ({getProperty: () => null})}, // read while Code.js loads
+    PropertiesService: {getScriptProperties: () => ({getProperties: () => ({})})}, // read while Code.js loads
     Utilities: {
       formatDate: () => '2027-01-02 10:15',
       base64Decode: text => Array.from(new Int8Array(Buffer.from(text, 'base64'))),

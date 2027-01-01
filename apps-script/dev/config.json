@@ -1,4 +1,6 @@
 {
-  "about": "For the throwaway Google test project only. This is not the real upload password and must never be used as one.",
-  "testPassword": "local-test-only"
+  "about": "For the throwaway Google test project only. These are not the real passwords and must never be used as one.",
+  "testPassword": "local-test-only",
+  "testStarterPassword": "local-test-starter",
+  "testSchedulerPassword": "local-test-scheduler"
 }

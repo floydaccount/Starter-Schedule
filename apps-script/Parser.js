@@ -33,6 +33,10 @@ function daysInMonth(month, year) {
   return new Date(Date.UTC(year, MONTHS.indexOf(month) + 1, 0)).getUTCDate();
 }
 
+function isDayOf(day, month, year) {
+  return Math.floor(day) === day && day >= 1 && day <= daysInMonth(month, year);
+}
+
 function weekdayOf(month, day, year) {
   return WEEKDAYS[new Date(Date.UTC(year, MONTHS.indexOf(month), day)).getUTCDay()];
 }

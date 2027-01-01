@@ -19,7 +19,7 @@ Never commit these, or put them in a commit message:
 - the Sheet's id, `.clasp.json`, `apps-script/dev/.test-project.json`, or any real password
 - anything in `.claude/`. It holds local notes and real data. If `.claude/STATUS.md` is there, read it for the current state of the work.
 
-People type real passwords themselves. Don't ask for one. The upload password only ever goes in the body of a POST, never in a web address.
+People type real passwords themselves. Don't ask for one. Passwords and sign-in keys only ever go in the body of a POST, never in a web address.
 
 ## Checks
 
@@ -55,7 +55,7 @@ Keep checking in proportion to the change:
 
 ## The script
 
-- `Code.js` answers the page's requests, `Upload.js` previews, saves and undoes uploads, `Names.js` does the same for Clean Up Names, `Parser.js` holds the schedule rules, and `Xlsx.js` reads the Excel file.
+- `Code.js` answers the page's requests, `Upload.js` previews, saves and undoes uploads, `Names.js` does the same for Clean Up Names, `Month.js` saves a month from Edit Schedule, `DaysOff.js` saves day-off requests, `SignIn.js` checks passwords and keys, `Parser.js` holds the schedule rules, and `Xlsx.js` reads the Excel file.
 - A new script file also has to be listed in `apps-script/.claspignore`, or it is never uploaded.
 - Everything that changes the Sheet takes the script lock, so two saves can't mix.
 - Update the script before the page when a change needs both. Always update the existing deployment, because a new one gets a new address.

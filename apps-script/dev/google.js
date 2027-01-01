@@ -2,6 +2,7 @@
 //   node apps-script/dev/google.js push     copy the backend and the test hooks there and redeploy
 //   node apps-script/dev/google.js reset    load the test Sheet with data (real months if they are on this computer)
 //   node apps-script/dev/google.js time     time the answers the page asks for (change nothing)
+//   node apps-script/dev/google.js sign-in  set the test passwords and ask for a key from now on (sign-in off: stop asking)
 //   node apps-script/dev/google.js url      print the test web address
 // The project's IDs are in dev/.test-project.json, which Git ignores.
 const fs = require('fs');
@@ -44,6 +45,9 @@ async function push() {
   write('Xlsx.js', read('Xlsx.js'));
   write('Parser.js', read('Parser.js'));
   write('Names.js', read('Names.js'));
+  write('Month.js', read('Month.js'));
+  write('DaysOff.js', read('DaysOff.js'));
+  write('SignIn.js', read('SignIn.js'));
   write('TestHooks.js', `var TEST_PASSWORD_ = ${JSON.stringify(PASSWORD)};\nvar PUSHED_ = '${version}';\n` + fs.readFileSync(path.join(__dirname, 'TestHooks.js'), 'utf8'));
 
   const fixtures = fixturesFolder();
@@ -138,9 +142,15 @@ if (require.main === module) {
   const commands = {
     push: async () => { await push(); console.log('Pushed, and Google is serving it.'); },
     reset: async () => { await hook('reset', {tabs: realTabs(rest.join(' '))}); console.log('The test Sheet is reset.'); },
+    'sign-in': async () => {
+      const {testStarterPassword, testSchedulerPassword} = require('./config.json');
+      const settings = {STARTER_PASSWORD: testStarterPassword, SCHEDULER_PASSWORD: testSchedulerPassword, REQUIRE_SIGN_IN: rest[0] === 'off' ? null : 'yes'};
+      for (const name in settings) await hook('setProperty', {name, value: settings[name]});
+      console.log('The test passwords work, and a key is ' + (rest[0] === 'off' ? 'not needed.' : 'needed until the next reset.'));
+    },
     time: () => timeAnswers(),
     url: async () => console.log(project().url)
   };
-  if (!commands[command]) throw new Error('Use push, reset, time or url');
+  if (!commands[command]) throw new Error('Use push, reset, sign-in, time or url');
   commands[command]().catch(err => { console.error(err.message); process.exitCode = 1; });
 }
