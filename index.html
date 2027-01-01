@@ -5,36 +5,40 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#1a3a1a">
 <title>Starter Schedule</title>
-<link rel="stylesheet" href="css/site.css?v=1f3c7360">
+<link rel="stylesheet" href="css/site.css?v=ea7eead0">
 <!-- Browsers keep files for a while, so an update could mix old and new ones. The v= changes with every update.
      tests/site.test.mjs checks that every module is listed here and says what v should be. -->
 <script type="importmap">
 { "imports": {
-  "./js/backend.js": "./js/backend.js?v=1f3c7360",
-  "./js/config.js": "./js/config.js?v=1f3c7360",
-  "./js/data.js": "./js/data.js?v=1f3c7360",
-  "./js/edit.js": "./js/edit.js?v=1f3c7360",
-  "./js/escape.js": "./js/escape.js?v=1f3c7360",
-  "./js/names-rules.js": "./js/names-rules.js?v=1f3c7360",
-  "./js/names.js": "./js/names.js?v=1f3c7360",
-  "./js/off.js": "./js/off.js?v=1f3c7360",
-  "./js/sheet-typing.js": "./js/sheet-typing.js?v=1f3c7360",
-  "./js/tools.js": "./js/tools.js?v=1f3c7360",
-  "./js/typing-rules.js": "./js/typing-rules.js?v=1f3c7360",
-  "./js/ui.js": "./js/ui.js?v=1f3c7360",
-  "./js/upload.js": "./js/upload.js?v=1f3c7360",
-  "./js/view-bar.js": "./js/view-bar.js?v=1f3c7360",
-  "./js/view-fix.js": "./js/view-fix.js?v=1f3c7360",
-  "./js/view-hours.js": "./js/view-hours.js?v=1f3c7360",
-  "./js/view-my.js": "./js/view-my.js?v=1f3c7360",
-  "./js/view-names.js": "./js/view-names.js?v=1f3c7360",
-  "./js/view-off.js": "./js/view-off.js?v=1f3c7360",
-  "./js/view-schedule.js": "./js/view-schedule.js?v=1f3c7360",
-  "./js/view-sheet.js": "./js/view-sheet.js?v=1f3c7360",
-  "./js/view-tools.js": "./js/view-tools.js?v=1f3c7360"
+  "./js/backend.js": "./js/backend.js?v=ea7eead0",
+  "./js/config.js": "./js/config.js?v=ea7eead0",
+  "./js/data.js": "./js/data.js?v=ea7eead0",
+  "./js/downloads.js": "./js/downloads.js?v=ea7eead0",
+  "./js/edit.js": "./js/edit.js?v=ea7eead0",
+  "./js/escape.js": "./js/escape.js?v=ea7eead0",
+  "./js/excel.js": "./js/excel.js?v=ea7eead0",
+  "./js/names-rules.js": "./js/names-rules.js?v=ea7eead0",
+  "./js/names.js": "./js/names.js?v=ea7eead0",
+  "./js/off.js": "./js/off.js?v=ea7eead0",
+  "./js/sheet-typing.js": "./js/sheet-typing.js?v=ea7eead0",
+  "./js/tools.js": "./js/tools.js?v=ea7eead0",
+  "./js/typing-rules.js": "./js/typing-rules.js?v=ea7eead0",
+  "./js/ui.js": "./js/ui.js?v=ea7eead0",
+  "./js/upload.js": "./js/upload.js?v=ea7eead0",
+  "./js/view-bar.js": "./js/view-bar.js?v=ea7eead0",
+  "./js/view-fix.js": "./js/view-fix.js?v=ea7eead0",
+  "./js/view-hours.js": "./js/view-hours.js?v=ea7eead0",
+  "./js/view-lists.js": "./js/view-lists.js?v=ea7eead0",
+  "./js/view-my.js": "./js/view-my.js?v=ea7eead0",
+  "./js/view-names.js": "./js/view-names.js?v=ea7eead0",
+  "./js/view-off.js": "./js/view-off.js?v=ea7eead0",
+  "./js/view-print.js": "./js/view-print.js?v=ea7eead0",
+  "./js/view-schedule.js": "./js/view-schedule.js?v=ea7eead0",
+  "./js/view-sheet.js": "./js/view-sheet.js?v=ea7eead0",
+  "./js/view-tools.js": "./js/view-tools.js?v=ea7eead0"
 } }
 </script>
-<script type="module" src="js/main.js?v=1f3c7360"></script>
+<script type="module" src="js/main.js?v=ea7eead0"></script>
 </head>
 <body>
 <form id="login">
@@ -57,7 +61,7 @@
   </header>
   <p id="status" role="status" hidden></p>
   <main id="screen"></main>
-  <p class="foot only-phone"><button class="link" data-act="signOut">Sign out</button></p>
+  <p class="foot only-phone"><span id="out"><button class="link" data-act="print">Print</button> <button class="link" data-act="download">Download for Excel</button></span><button class="link" data-act="signOut">Sign out</button></p>
   <div id="save-bar" hidden></div>
 </div>
 <form id="tool-form" hidden>
@@ -68,5 +72,6 @@
   <button class="btn" id="tool-go" hidden></button>
 </form>
 <dialog id="ask"></dialog>
+<div id="paper"></div>
 </body>
 </html>

@@ -3,6 +3,7 @@
 import { MONTHS, dateOf, dayOf, daysIn, isReading, known } from './data.js';
 import { esc } from './escape.js';
 import { isMarked, isOff, offCount } from './off.js';
+import { outButtons } from './view-lists.js';
 import { DAYS, OLD, hours, hoursMap, isNow, isPhone, lately, monthShifts, names, now, short, ui, yearShifts } from './ui.js';
 
 const SHOWN=6, back=(y,m,d)=>{ const t=now(); return dateOf(y,m,d)<=dateOf(t.year,t.month,t.day); }; // a day off is asked for before the day itself
@@ -65,7 +66,7 @@ function grid(year, month, near, old){
     return `<td class="${week(d)}${today(d)}"><button id="off-${esc(x)}-${d}" data-act="day" data-year="${year}" data-month="${month}" data-day="${d}" data-name="${esc(x)}" aria-pressed="${off}" title="${esc(x+', '+what)}" aria-label="${esc(x+', '+what)}" class="${off?'is-off':''}${e?' '+e.course.toLowerCase():''}${off && e?' clash':''}${isMarked(year,month,x,d)?' changed':''}">${off?'Off':e?e.slot.charAt(0):''}</button></td>`;
   }).join('')}<td class="sum">${daysOffCount(year,month,x)||''}</td><td class="sum hrs-cell">${hours(c(x))}</td></tr>`;
   const all=near.concat(old), count=d=>all.filter(x=>isOff(year,month,x,d)).length, none=!all.some(x=>daysOffCount(year,month,x)) && !offCount();
-  return `<div class="page off-page"><div class="ask-head"><h1>${none?'Nobody has asked for a day off in '+month:'Days off in '+month}</h1><p>Press a day to add or remove one.</p><p class="marks"><i class="is-off">Off</i> asked off <i class="clash">Off</i> but works that day <i class="links">E</i> early <i class="harbor">L</i> late</p></div>`
+  return `<div class="page off-page"><div class="ask-head"><h1>${none?'Nobody has asked for a day off in '+month:'Days off in '+month}</h1><p>Press a day to add or remove one.</p><p class="marks"><i class="is-off">Off</i> asked off <i class="clash">Off</i> but works that day <i class="links">E</i> early <i class="harbor">L</i> late</p>${outButtons(true)}</div>`
     +`<div id="off-wrap" tabindex="0" role="region" aria-label="Days off"><table class="off-grid"><thead><tr>${head('name','Starter','')}${days.map(d=>head(String(d),`<small>${DAYS[dateOf(year,month,d).getDay()].slice(0,2)}</small>${d}`,(week(d)+today(d)).trim(),short(year,month,d))).join('')}${head('off','Off','sum')}${head('hours','Hours','sum')}</tr></thead>`
     +`<tbody>${sorted(near).map(row).join('')}</tbody>${old.length?`<tbody class="old"><tr class="old-head"><th scope="rowgroup" colspan="${n+3}">${OLD}</th></tr>${sorted(old).map(row).join('')}</tbody>`:''}<tfoot><tr><th scope="row">Off that day</th>${days.map(d=>`<td class="${(week(d)+today(d)).trim()}">${count(d)||''}</td>`).join('')}<td class="sum">${all.reduce((t,x)=>t+daysOffCount(year,month,x),0)||''}</td><td></td></tr></tfoot></table></div></div>`;
 }

@@ -4,6 +4,7 @@ import { changeList, changes, closeMonth, copy, discardChanges, forgetSave, isOp
 import { esc } from './escape.js';
 import { closeNames, discardNames, nameAnswers, namesBusy, nm, pickLikely, previewNames, rename, saveNames, showNames, undoNames } from './names.js';
 import { discardOff, offCount, saveOff, switchDay } from './off.js';
+import { download, hoursFile, monthFile, notesFile, shiftsFile } from './downloads.js';
 import { changeNote, forgetUndo, startTyping } from './sheet-typing.js';
 import { alike, needsWord, tidy } from './typing-rules.js';
 import { tool } from './tools.js';
@@ -13,9 +14,11 @@ import { answer, closeUpload, isBusy, preview, publish, takeFile, undoUpload, up
 import { bar } from './view-bar.js';
 import { hoursView } from './view-hours.js';
 import { myShifts, whoAreYou } from './view-my.js';
-import { editSchedule, notesList, schedule, shiftList } from './view-schedule.js';
+import { listForm, listNotes, listShifts, listTitle, listed, startList } from './view-lists.js';
+import { editSchedule, schedule } from './view-schedule.js';
 import { nameTable, namesPreview, spellForm } from './view-names.js';
 import { askOff, whoIsOff } from './view-off.js';
+import { hasPaper, paper, paperPage } from './view-print.js';
 import { aim, boxId, doubts, inBox } from './view-sheet.js';
 import { tools } from './view-tools.js';
 
@@ -39,7 +42,7 @@ function draw(){
   put('tabs',Object.entries(TABS[ui.role]).map(([k,v])=>`<button data-act="tab" data-tab="${k}" data-name="${v}"${k===ui.tab?' class="on" aria-current="page"':''}>${v.replace(' Schedule','<span class="only-wide"> Schedule</span>')}</button>`).join(''));
   $('tabs').className=ui.role; document.body.dataset.screen=ui.tab;
   ui.stale=ui.typing; if(!ui.typing && putScreen() && id && $(id)) $(id).focus({preventScroll:true}); // a list that is open, or half typed, isn't drawn away
-  ui.drawing=false; if(ui.box && !(document.activeElement && document.activeElement.id===boxId(ui.box))){ ui.box=null; ui.typing=false; } if(ui.tab==='edit') aim();
+  $('out').hidden=!hasPaper(); ui.drawing=false; if(ui.box && !(document.activeElement && document.activeElement.id===boxId(ui.box))){ ui.box=null; ui.typing=false; } if(ui.tab==='edit') aim();
   if(menu && $('show-list')) $('show-list').scrollTop=down;
   const again=wrap && $(wrap.id); if(again && again!==wrap && shown.at===ui.year+ui.month){ again.scrollLeft=left; again.scrollTop=top; } // sorting or marking a day doesn't move a long table
   shown.at=ui.year+ui.month;
@@ -119,7 +122,7 @@ function toDay(){ // the whole month is in view on a computer, so only a phone m
 
 // ---- questions. Nobody loses changes without being asked ----
 let after=null, fixing=null;
-function open(html){ ask.innerHTML=html; ask.classList.toggle('roomy',html.startsWith('<div class="wide"')); if(!ask.open) ask.showModal(); }
+function open(html){ ask.innerHTML=html; ask.classList.toggle('roomy',html.startsWith('<div class="listing wide"')); if(!ask.open) ask.showModal(); }
 function leaving(then, stays){
   const n=changes(); if(!n || stays){ then(); return; }
   after=then;
@@ -199,8 +202,10 @@ const ACT={
   offDiscardAll:()=>{ discardOff(); ui.off.save=''; ask.close(); },
   sort:d=>{ ui.sort={by:d.by, down:ui.sort.by===d.by?!ui.sort.down:d.by!=='name'}; draw(); },
   fix:d=>{ fixing={day:Number(d.day), course:d.course, slot:d.slot}; open(fixForm(fixing)); fixRows(); $('fix-who').focus(); },
-  notes:()=>open(notesList()),
-  shifts:()=>open(shiftList()),
+  notes:()=>{ startList('notes'); open(listForm()); },
+  shifts:()=>{ startList('shifts'); open(listForm()); },
+  print:()=>{ toPaper(); print(); },
+  download:()=>toExcel(),
   noteForm:()=>{ open(noteForm(ui.lastBox && ui.lastBox.day || ui.day || 1)); $('note-text').focus(); },
   putNote:d=>{ const c=noteChanges().find(x=>x.day===Number(d.day) && x.course===d.course); (c.course?[c.course]:['Links','Harbor']).forEach(k=>setNote(c.day,k,c.was)); draw(); if(changes()) open(changesForm()); else ask.close(); },
   nextOpen:()=>{ // the next day after the last one that was filled
@@ -247,10 +252,21 @@ const ACT={
   askThrow:()=>{ ask.close(); closeMonth(); ui.save=''; after(); },
   closeAsk:()=>ask.close()
 };
+const again=id=>{ open(listForm()); $(id).focus(); }, listOpen=()=>ask.open && !!ask.querySelector('.listing');
+function toPaper(){ const p=paper(listOpen()); document.body.classList.toggle('on-paper',!!p); $('paper').innerHTML=p?paperPage(p):''; }
+window.addEventListener('beforeprint',toPaper); // also for Ctrl+P
+function toExcel(){
+  const {year,month,tab,role}=ui; if(listOpen()){ download(listed.what==='notes'?notesFile(listTitle(),year,listNotes()):shiftsFile(listTitle(),year,listShifts())); return; }
+  if(tab==='hours'){ download(hoursFile(year)); return; }
+  const edit=tab==='edit', make=()=>download(monthFile(year,month,edit,edit && isOpen(year,month) && changes()>0,role==='admin')); if(role==='admin') fetchNow('requests|'+year).then(make,make); else make(); // without the days off when they can't be read
+}
 function showPreview(ready){ if(ready) open(namesPreview()); }
 const CHANGE={
   'tool-file':()=>takeFile($('tool-file').files[0]),
   'up-tab':v=>preview(v),
+  'list-who':v=>{ listed.who=v; again('list-who'); },
+  'list-when':v=>{ listed.year=v==='year'; again('list-when'); },
+  'list-course':v=>{ listed.course=v; again('list-course'); },
   month:v=>{ const p=v.split('|'); if(p[1]) toMonth(Number(p[0]),p[1]); else toYear(Number(v)); },
   'fix-slot':v=>{ const p=v.split('|'); Object.assign(fixing,{course:p[0], slot:p[1]}); open(fixForm(fixing)); fixRows(); $('fix-slot').focus(); },
   'fix-who':()=>{ $('fix-both').checked=false; fixRows(); if(picked('fix-who','fix-someone')) $('fix-new').focus(); },

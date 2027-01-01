@@ -1,8 +1,9 @@
 // My Shifts: what a starter opens the site for. The next shifts and today's crew, then the month with their own shifts standing out.
 import { dateOf, dayOf, isReading, known } from './data.js';
 import { esc } from './escape.js';
-import { OLD, coming, crew, hasRoom, hours, hoursMap, lately, names, noteLines, nothing, notesOn, now, short, ui, yearShifts } from './ui.js';
-import { calendar, key, listButtons } from './view-schedule.js';
+import { OLD, coming, crew, hasRoom, hours, hoursMap, isPhone, lately, names, noteLines, nothing, notesOn, now, short, ui, yearShifts } from './ui.js';
+import { listButtons, outButtons } from './view-lists.js';
+import { calendar, key } from './view-schedule.js';
 
 export function whoAreYou(){
   const year='year|'+now().year, list=names(); if(!list.length || (isReading(year) && !known(year))) return '<div class="small">'+nothing('Getting the names…')+'</div>';
@@ -23,7 +24,7 @@ export function myShifts(){
   const soon=`<section class="next ${next?next.course.toLowerCase():''}"><h2>Next shift</h2>${next?nextShift(next,yearShifts(next.y)):'<p class="sub">None coming up</p>'}</section>`
     +(then.length?`<section class="then"><h2>After that</h2><table class="list"><tbody>${then.map(e=>`<tr class="${esc(e.course.toLowerCase())}"><th scope="row">${esc(short(e.y,e.month,e.d))}</th><td>${esc(e.course)}</td><td>${esc(e.shift)}</td></tr>`).join('')}</tbody></table></section>`:'')
     +(next && daysTo(next)===0?'':`<section class="now"><h2>Today, ${esc(short(t.year,t.month,t.day))}</h2>${noteLines(notesOn(t.year,t.month,t.day))}${crew(today,t.year,t.month,t.day,{})}</section>`);
-  const buttons=`<div class="lists">${listButtons()}</div><p class="sum">${esc(who)} in ${esc(month)}: <b>${total||'no shifts'}</b></p>`, notMe=`<p class="foot"><button class="link" data-act="notMe">Not ${esc(who)}?</button></p>`, days=`<div class="the-month">${calendar([who])}</div>`;
+  const buttons=`<div class="lists">${listButtons()}${isPhone()?'':outButtons(yearShifts(year).some(e=>e.month===month))}</div><p class="sum">${esc(who)} in ${esc(month)}: <b>${total||'no shifts'}</b></p>`, notMe=`<p class="foot"><button class="link" data-act="notMe">Not ${esc(who)}?</button></p>`, days=`<div class="the-month">${calendar([who])}</div>`;
   return hasRoom()?`<div class="page beside my"><aside class="side" aria-label="Your shifts">${buttons}${soon}<div class="end">${key}${notMe}</div></aside>${days}</div>`
     :`<div class="page my"><div class="soon">${soon}</div>${buttons}${days}${notMe}</div>`;
 }
