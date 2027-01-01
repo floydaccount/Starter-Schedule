@@ -53,7 +53,7 @@ function reset_(tabs) {
     writeRows(sheet, tabs[name], 0);
   });
   PropertiesService.getScriptProperties().setProperties({ADMIN_PASSWORD: TEST_PASSWORD_, SHEET_ID: 'the test Sheet'}, true);
-  CacheService.getScriptCache().remove('wrongPasswords');
+  CacheService.getScriptCache().removeAll(['wrongPasswords', 'wrongSignIns']);
   SpreadsheetApp.flush();
 }
 
@@ -73,7 +73,7 @@ function withBrokenWrite_(request, n, when, forGood) {
     if (count === n) { SpreadsheetApp.flush(); throw new Error('broken on purpose'); }
   };
   try {
-    return JSON.parse(handleUpload(request).getContent());
+    return JSON.parse(handlePost(request).getContent());
   } finally {
     writeRows = realWrite;
   }
@@ -103,6 +103,12 @@ var TESTS_ = {
     else properties.setProperty(body.name, body.value);
     return true;
   },
+
+  // As if the password had been wrong this many times
+  setTries: function(body) { CacheService.getScriptCache().put(body.counter, String(body.count), 60); return true; },
+
+  // A key as signing in gives it, but running out when the test wants
+  makeKey: function(body) { return makeKey(body.role, body.expires); },
 
   // Formats a whole column as dates, which is how a year typed as 2026 turns into a day in 1905.
   formatAsDates: function(body) {
@@ -162,8 +168,7 @@ var TESTS_ = {
       SpreadsheetApp = watch(realApp);
       return body.requests.map(function(request) {
         counts = {};
-        if (request.password) handleUpload(request);
-        else handleRequest({parameter: request});
+        handlePost(request);
         return counts;
       });
     } finally {
@@ -206,7 +211,7 @@ var TESTS_ = {
       var reply = withBrokenWrite_(body.request, n, 'after', true);
       var result = {write: n, code: reply.code, message: reply.message, monthUnchanged: sameRows_(contents_(), before, body.columns)};
       if (reply.code === 'PARTIAL') {
-        result.undo = JSON.parse(handleUpload(body.undo).getContent()).status;
+        result.undo = JSON.parse(handlePost(body.undo).getContent()).status;
         result.undone = sameRows_(contents_(), before, body.columns);
       }
       return result;
@@ -221,8 +226,7 @@ var TESTS_ = {
       var before = contents_();
       var replies = steps.map(function(step) {
         var request = body.requests[step.request];
-        if (!request.password && !OPEN_ACTIONS[request.action]) return ask_(handleRequest, request);
-        return step.write ? withBrokenWrite_(request, step.write, 'after', step.forGood) : JSON.parse(handleUpload(request).getContent());
+        return step.write ? withBrokenWrite_(request, step.write, 'after', step.forGood) : JSON.parse(handlePost(request).getContent());
       });
       var last = replies[replies.length - 1];
       return {replies: replies.map(function(r) { return r.code || r.status; }), restored: last.restored, asBefore: sameRows_(contents_(), before)};

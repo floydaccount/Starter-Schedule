@@ -1,5 +1,6 @@
-// The Sheet's ID is kept in Script Properties, not in this public repo.
-var SHEET_ID = PropertiesService.getScriptProperties().getProperty('SHEET_ID');
+// The Sheet's ID and the passwords are kept in Script Properties, not in this public repo.
+var SETTINGS = PropertiesService.getScriptProperties().getProperties();
+var SHEET_ID = SETTINGS.SHEET_ID;
 // Rows with no Year in Assigned Schedule / Course Notes are treated as this year.
 var DEFAULT_YEAR = 2026;
 
@@ -18,11 +19,51 @@ function doGet(e) {
 }
 
 function doPost(e) {
-  var upload = uploadRequest(e);
-  var result = upload ? handleUpload(upload) : handleRequest(e);
+  var body = jsonBody(e);
+  var result = body ? handlePost(body) : handleRequest(e);
   return ContentService
     .createTextOutput(result.getContent())
     .setMimeType(ContentService.MimeType.JSON);
+}
+
+// What a POST sends as JSON, or null. Passwords and keys are only ever accepted here, never from a web address.
+function jsonBody(e) {
+  var body = null;
+  try {
+    body = JSON.parse(e.postData.contents);
+  } catch (err) {
+    // Not JSON. Don't log err: its message can quote the body.
+  }
+  return body && typeof body.action === 'string' ? body : null;
+}
+
+function handlePost(body) {
+  if (body.action === 'signIn') return answer(function() { return signIn(body); });
+  if (has(PASSWORD_ACTIONS, body.action)) {
+    return answer(function() {
+      checkPassword(body.password);
+      return PASSWORD_ACTIONS[body.action](body);
+    });
+  }
+  if (has(KEY_ACTIONS, body.action)) {
+    return refusal(body.action, body.key) || answer(function() { return KEY_ACTIONS[body.action](body); });
+  }
+  return handleRequest({parameter: asParameters(body), key: body.key});
+}
+
+function has(list, name) {
+  return Object.prototype.hasOwnProperty.call(list, name);
+}
+
+// A JSON request as the older requests get theirs from a web address: everything as text
+function asParameters(body) {
+  var params = {};
+  Object.keys(body).forEach(function(name) {
+    var value = body[name];
+    if (name === 'key' || value === null) return;
+    params[name] = typeof value === 'object' ? JSON.stringify(value) : String(value);
+  });
+  return params;
 }
 
 // Year asked for by the page (null if the page didn't send one)
@@ -91,6 +132,8 @@ function out(obj) {
 // Actions that change the Sheet take turns, so two saves can't mix.
 function handleRequest(e) {
   var action = e.parameter.action;
+  var refused = refusal(action, e.key);
+  if (refused) return refused;
   if (action === 'getRoster') return getRoster();
   if (['submitRequest', 'clearMonth', 'appendEntries', 'saveCourseNote'].indexOf(action) < 0) return handleAction(e);
   try {

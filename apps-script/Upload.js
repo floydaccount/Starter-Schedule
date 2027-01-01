@@ -44,31 +44,12 @@ var PASSWORD_ACTIONS = {
   saveNames: function(request) { return saveNames(request); },
   undoNames: function(request) { return undoNames(request); }
 };
-// Saving from Edit Schedule and Request Days Off asks for no password yet, like the older ways to save.
-var OPEN_ACTIONS = {
+// What a request with a key from signing in can ask for, next to the older requests in Code.js
+var KEY_ACTIONS = {
   saveMonth: function(request) { return saveMonth(request); },
   undoMonth: function(request) { return undoMonth(request); },
   saveDaysOff: function(request) { return saveDaysOff(request); }
 };
-
-// The request in a POST body, if it is one of those above, or null. The password is only ever accepted here, never from a URL.
-function uploadRequest(e) {
-  var body = null;
-  try {
-    body = JSON.parse(e.postData.contents);
-  } catch (err) {
-    // Not JSON, so not an upload. Don't log err: its message can quote the body.
-  }
-  return body && Object.keys(PASSWORD_ACTIONS).concat(Object.keys(OPEN_ACTIONS)).indexOf(body.action) >= 0 ? body : null;
-}
-
-function handleUpload(request) {
-  return answer(function() {
-    if (OPEN_ACTIONS[request.action]) return OPEN_ACTIONS[request.action](request);
-    checkPassword(request.password);
-    return PASSWORD_ACTIONS[request.action](request);
-  });
-}
 
 function getRoster() {
   return answer(function() {
@@ -164,14 +145,19 @@ function undoUpload(request) {
 function checkPassword(typed) {
   var password = tidy(PropertiesService.getScriptProperties().getProperty('ADMIN_PASSWORD'));
   if (!password) fail('NOT_CONFIGURED', 'Uploading has not been set up yet: the upload password is missing.');
+  countTries('wrongPasswords', MAX_WRONG_PASSWORDS, tidy(typed) === password);
+}
+
+// Stops someone from trying one password after another. counter keeps uploading and signing in apart.
+function countTries(counter, most, isRight) {
   var cache = CacheService.getScriptCache();
-  var wrong = Number(cache.get('wrongPasswords')) || 0;
-  if (wrong >= MAX_WRONG_PASSWORDS) fail('TOO_MANY_TRIES', 'The password was wrong too many times. Please wait five minutes and try again.');
-  if (tidy(typed) !== password) {
-    cache.put('wrongPasswords', String(wrong + 1), WRONG_PASSWORD_SECONDS);
+  var wrong = Number(cache.get(counter)) || 0;
+  if (wrong >= most) fail('TOO_MANY_TRIES', 'The password was wrong too many times. Please wait five minutes and try again.');
+  if (!isRight) {
+    cache.put(counter, String(wrong + 1), WRONG_PASSWORD_SECONDS);
     fail('BAD_PASSWORD', 'That password is not right.');
   }
-  if (wrong) cache.remove('wrongPasswords');
+  if (wrong) cache.remove(counter);
 }
 
 // ---------- Working out what an upload would do (reads only) ----------

@@ -365,9 +365,33 @@ test('days off for a whole year', () => {
   assert.deepEqual(plain(backend.daysOffByMonth(DAYS_OFF, null)).March['Ann A'], [4, 5]);
 });
 
+// ---------- Signing in ----------
+
+test('who may ask for what, once signing in is required', () => {
+  const own = loadBackend();
+  own.roleOf = key => key || null; // signed keys are tested on Google
+  const code = (action, key) => { const reply = own.refusal(action, key); return reply && JSON.parse(reply).code; };
+  own.out = JSON.stringify;
+  const anyone = ['getSchedule', 'getYear', 'getCourseNotes', 'getRequests', 'getRoster', 'saveDaysOff', 'submitRequest'];
+  const scheduler = ['saveMonth', 'undoMonth', 'clearMonth', 'appendEntries', 'saveCourseNote', 'something new', undefined];
+  for (const off of [undefined, '', 'no']) {
+    own.SETTINGS = {REQUIRE_SIGN_IN: off};
+    for (const action of [...anyone, ...scheduler]) assert.equal(code(action), null);
+  }
+  own.SETTINGS = {REQUIRE_SIGN_IN: ' Yes '};
+  for (const action of anyone) assert.deepEqual([code(action), code(action, 'starter'), code(action, 'scheduler')], ['SIGN_IN', null, null], action);
+  for (const action of scheduler) assert.deepEqual([code(action), code(action, 'starter'), code(action, 'scheduler')], ['SIGN_IN', 'NOT_ALLOWED', null], action);
+});
+
+test('a JSON request reaches the older code as text', () => {
+  assert.deepEqual(plain(backend.asParameters({action: 'x', key: 'secret', year: 2027, month: null, days: '', entries: [{a: 1}]})), {action: 'x', year: '2027', days: '', entries: '[{"a":1}]'});
+  const body = contents => plain(backend.jsonBody({postData: {contents}}));
+  assert.deepEqual([body('{"action":"x"}'), body('{"action":5}'), body('[]'), body('null'), body('a=b'), plain(backend.jsonBody({}))], [{action: 'x'}, null, null, null, null, null]);
+});
+
 test('only the live files can be uploaded by clasp', () => {
   const lines = fs.readFileSync(path.join(__dirname, '../.claspignore'), 'utf8').split(/\r?\n/).filter(Boolean);
-  assert.deepEqual(lines, ['**/**', '!appsscript.json', '!Code.js', '!Xlsx.js', '!Parser.js', '!Upload.js', '!Names.js', '!Month.js', '!DaysOff.js']);
+  assert.deepEqual(lines, ['**/**', '!appsscript.json', '!Code.js', '!Xlsx.js', '!Parser.js', '!Upload.js', '!Names.js', '!Month.js', '!DaysOff.js', '!SignIn.js']);
 });
 
 // ---------- The real workbooks, when they are on this computer ----------

@@ -457,8 +457,8 @@ googleTest('an answer makes no more trips to the Sheet than it needs', async () 
 // ---------- Edit Schedule ----------
 
 // A month the way the page reads it
-async function readMonth(month = 'March', year = 2027) {
-  const [schedule, notes] = await Promise.all(['getSchedule', 'getCourseNotes'].map(action => getJson({action, month, year}).then(reply => JSON.parse(reply.text))));
+async function readMonth(month = 'March', year = 2027, key) {
+  const [schedule, notes] = await Promise.all(['getSchedule', 'getCourseNotes'].map(action => post({action, month, year, key})));
   return {
     shifts: schedule.entries.map(e => ({day: Number(e.date.split(' ')[1]), course: e.course, slot: e.slot, name: e.name, shift: e.shift})),
     notes: notes.notes.map(n => ({day: n.day, course: n.course, note: n.note}))
@@ -616,6 +616,69 @@ googleTest('days off: two people saving at once keep each other\'s, and nothing 
   const [once, twice] = await hook('runSteps', {tabs: TABS, requests: {save: both[1]}, runs: [[step(1, false)], [step(1, true), step(0)]]});
   assert.deepEqual([once.replies, twice.replies], [['SERVER'], ['PARTIAL', 'success']]);
   assert.deepEqual((await days()).requests, {March: {'Ann A': [20], 'Ben B': [1]}, June: {'Cal C': [30]}});
+});
+
+googleTest('signing in: keys, roles and the switch', async () => {
+  const PASSWORDS = {starter: 'made up for starters', scheduler: 'made up for the scheduler \u00e9'};
+  const set = (name, value) => hook('setProperty', {name, value});
+  const get = async params => (await getJson(params)).text;
+  const code = async body => { const reply = await post(body); return reply.code || reply.status; };
+  const enter = password => post({action: 'signIn', password});
+  await hook('reset', {tabs: TABS});
+  assert.equal(await code({action: 'signIn', password: ''}), 'NO_PASSWORD_SET');
+  await set('STARTER_PASSWORD', PASSWORDS.starter);
+  await set('SCHEDULER_PASSWORD', PASSWORDS.scheduler);
+
+  // Two people signing in first at the same moment must end up with the same secret.
+  const [starter, scheduler] = await Promise.all([enter(PASSWORDS.starter), enter(' ' + PASSWORDS.scheduler + ' ')]);
+  assert.deepEqual([starter.status, starter.role, scheduler.status, scheduler.role], ['success', 'starter', 'success', 'scheduler']);
+  for (const password of ['', undefined, PASSWORD, PASSWORDS.starter.toUpperCase()]) assert.equal((await enter(password)).code, 'BAD_PASSWORD');
+  assert.equal(JSON.parse(await get({action: 'signIn', password: PASSWORDS.starter})).message, 'Unknown action');
+
+  // While the switch is off, everything works as before, with any key or none, and a POST answers like a GET.
+  const reads = [{action: 'getSchedule', month: 'March', year: 2027}, {action: 'getYear', year: 2027}, {action: 'getCourseNotes', month: 'March', year: 2027}, {action: 'getRequests', year: 2027}, {action: 'getRoster'}];
+  const open = await Promise.all(reads.map(get));
+  for (const text of open) assert.equal(JSON.parse(text).status, 'success');
+  const posted = key => Promise.all(reads.map(async read => JSON.stringify(await post({...read, key}))));
+  assert.deepEqual(await posted(undefined), open);
+  assert.deepEqual(await posted('not a key'), open);
+
+  await set('REQUIRE_SIGN_IN', 'yes');
+  const before = await contents();
+  const writes = [saveEdit(MARCH, EDIT), undoEdit(MARCH), {action: 'clearMonth', month: 'March', year: 2027}, {action: 'appendEntries', month: 'March', year: 2027, entries: [{date: 'Mar 9', course: 'Links', slot: 'Early', name: 'Ann A', shift: '7-3'}]}, {action: 'saveCourseNote', month: 'March', day: 9, course: 'Links', note: 'x', year: 2027}];
+  const dayOff = {action: 'saveDaysOff', changes: [{year: 2027, month: 'March', name: 'Ann A', add: [9], remove: []}]}, request = {action: 'submitRequest', name: 'Cal C', month: 'May', days: '1,2', year: 2027};
+  const signedOut = async body => assert.equal(await code(body), 'SIGN_IN', JSON.stringify(body));
+  const [role, expires, sign] = starter.key.split('.');
+  const old = await hook('makeKey', {role: 'scheduler', expires: Date.now() - 1000});
+  const made = ['scheduler.' + expires + '.' + sign, role + '.' + (Number(expires) + 1) + '.' + sign, role + '.' + expires + '.', 'constructor.' + expires + '.' + sign, old, 5, {}];
+  await Promise.all([...reads, ...writes, dayOff, request].map(signedOut));
+  for (const body of [reads[0], writes[2]]) await Promise.all(made.map(key => signedOut({...body, key})));
+  for (const params of [reads[0], {...reads[0], key: starter.key}, {...writes[2], key: scheduler.key}, {action: 'getRoster', callback: 'cb'}]) assert.match(await get(params), /"code":"SIGN_IN"/);
+  for (const write of writes) assert.equal(await code({...write, key: starter.key}), 'NOT_ALLOWED');
+  assert.deepEqual(await contents(), before, 'nothing that was refused changed the Sheet');
+
+  assert.deepEqual(await posted(starter.key), open);
+  assert.deepEqual(await posted(scheduler.key), open);
+  for (const body of [dayOff, request]) assert.equal(await code({...body, key: starter.key}), 'success');
+  for (const body of [writes[0], undoEdit(EDIT), ...writes.slice(2)]) assert.equal(await code({...body, key: scheduler.key}), 'success', body.action);
+  assert.deepEqual(sorted(await readMonth('March', 2027, scheduler.key)), sorted({shifts: [shift(9, 'Links', 'Early', 'Ann A', '7-3')], notes: [...MARCH.notes, {day: 9, course: 'Links', note: 'x'}]}));
+  // Uploads keep their own password, and a key is no use there.
+  assert.equal(await code(upload('previewUpload', file({}))), 'success');
+  assert.equal(await code({...upload('previewUpload', file({})), password: undefined, key: scheduler.key}), 'BAD_PASSWORD');
+
+  // Keys last 60 days and 12 hours, and end with the password they were made with.
+  const hours = key => Math.round((Number(key.split('.')[1]) - Date.now()) / 36e5);
+  assert.deepEqual([hours(starter.key), hours(scheduler.key)], [60 * 24, 12]);
+  await set('STARTER_PASSWORD', 'a new one');
+  await signedOut({...reads[0], key: starter.key});
+  assert.equal(await code({...reads[0], key: scheduler.key}), 'success');
+
+  // Too many wrong passwords stop signing in for a while, but not uploads.
+  await hook('setTries', {counter: 'wrongSignIns', count: 19});
+  assert.equal((await enter('wrong')).code, 'BAD_PASSWORD');
+  assert.equal((await enter('a new one')).code, 'TOO_MANY_TRIES');
+  assert.equal(await code(upload('previewUpload', file({}))), 'success');
+  await hook('reset', {tabs: TABS});
 });
 
 googleTest('the real December and January workbooks, start to finish', async () => {
