@@ -576,7 +576,11 @@ googleTest('Edit Schedule: a save that breaks partway changes nothing, or can be
     [step('publish', 2), step('save'), step('undo')],
     [step('publish', 2), step('undo')]
   ];
-  assert.deepEqual(await hook('runSteps', {tabs: TABS, requests, runs}), [
+  // In two requests, because one with all of them can take longer than we wait for an answer. It would then still be
+  // changing the Sheet during the next test.
+  const got = [];
+  for (const part of [runs.slice(0, 4), runs.slice(4)]) got.push(...await hook('runSteps', {tabs: TABS, requests, runs: part}));
+  assert.deepEqual(got, [
     {replies: ['PARTIAL', 'success'], restored: 2, asBefore: true},
     {replies: ['PARTIAL', 'CHANGED', 'PARTIAL', 'success', 'CHANGED', 'success'], restored: 2, asBefore: true},
     {replies: ['PARTIAL', 'success', 'success'], restored: 2, asBefore: true},
