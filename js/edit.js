@@ -49,6 +49,11 @@ export function openMonth(year, month, dropMine){
     return copy;
   });
 }
+// Back to what the website has. Right away from the copy these changes were made on, then openMonth reads the newest
+export function discardChanges(){
+  var was=read(copy.base);
+  copy.shifts=Object.keys(was).map(function(k){ var p=k.split('|'); return {date:copy.month.substring(0,3)+' '+p[0], course:p[1], slot:p[2], name:was[k].name, shift:was[k].shift}; });
+}
 export function closeMonth(){ copy.shifts=null; copy.base=''; }
 
 // name '' leaves the shift open

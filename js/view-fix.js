@@ -1,18 +1,13 @@
-// Fixing one shift, and the list of what is not saved yet. Both are shown in the page's <dialog>.
+// Fixing one shift, other hours, someone new, and the list of what is not saved yet. All are shown in the page's <dialog>.
 import { COURSES, SLOTS, dayOf } from './data.js';
 import { changeList, copy } from './edit.js';
 import { esc } from './escape.js';
-import { hours, hoursMap, names, offOn, short, yearShifts } from './ui.js';
+import { clockText, minutesOf, shiftFrom } from './typing-rules.js';
+import { hours, hoursMap, names, offOn, short, usualTimes } from './ui.js';
 
 const at=(day,course,slot)=>copy.shifts.find(e=>dayOf(e)===day && e.course===course && e.slot===slot);
 export const othersThatDay=(p,name)=>copy.shifts.filter(e=>e.name===name && dayOf(e)===p.day && !(e.course===p.course && e.slot===p.slot));
 const say=x=>x?x.name+' '+x.shift:'open';
-
-// Every time used this year, the usual ones for this kind of shift first
-function usualTimes(p){
-  const n={}; yearShifts(copy.year,true).filter(e=>e.shift).forEach(e=>{ n[e.shift]=(n[e.shift]||0)+(e.slot===p.slot?1000:1)*(e.course===p.course?1.1:1)*(e.month===copy.month?3:1); });
-  const all=Object.keys(n).sort((a,b)=>n[b]-n[a]); return all.length?all:p.slot===SLOTS[0]?['7-3']:['9-6'];
-}
 
 // p: {day, course, slot}. Without a course it is the first empty shift of the day
 export function fixForm(p){
@@ -31,9 +26,22 @@ export function fixForm(p){
   <label id="fix-new-row" hidden>Name <input id="fix-new" autocomplete="off"></label>
   <label id="fix-both-row" class="tick" hidden><input type="checkbox" id="fix-both"> <span id="fix-both-say"></span></label>
   <label id="fix-time-row">Time <select id="fix-time">${[...new Set([time].concat(times))].filter(Boolean).map(t=>`<option value="${esc(t)}"${t===time?' selected':''}>${esc(t)}</option>`).join('')}<option id="fix-another" value="">Another time…</option></select></label>
-  <label id="fix-other-row" hidden>Such as 10-6 <input id="fix-other" autocomplete="off"></label>
+  <div id="fix-other-row" hidden>${hoursRows(time)}</div>
   <p id="fix-say" role="alert"></p><div class="buttons"><button class="btn">Done</button><button type="button" class="btn plain" data-act="closeAsk">Cancel</button></div></form>`;
 }
+
+// Two lists on the half hour, so only hours that exist can be chosen
+function hoursRows(shift){ const [from,to]=minutesOf(shift) || [420,900]; return `<label>Starts <select id="from">${halfHours(300,1080,from)}</select></label><label>Ends <select id="to">${halfHours(from+60,1320,to)}</select></label>`; }
+const halfHours=(from,to,at)=>{ let h=''; for(let m=from;m<=to;m+=30) h+=`<option value="${m}"${m===at?' selected':''}>${clockText(m)}</option>`; return h; };
+export function moveEnd(){ // a later start moves the end along, so the shift stays as long as it was
+  const from=document.getElementById('from'), to=document.getElementById('to'), was=Number(from.dataset.was || from.querySelector('[selected]').value), now=Number(from.value);
+  to.innerHTML=halfHours(now+60,1320,Math.min(1320,Number(to.value)+now-was)); from.dataset.was=now;
+}
+export const chosenHours=()=>shiftFrom(Number(document.getElementById('from').value), Number(document.getElementById('to').value));
+const where=p=>esc(short(copy.year,copy.month,p.day)+', '+p.course+' '+p.slot);
+export function hoursForm(p){ const e=at(p.day,p.course,p.slot); return `<form id="hours-form" class="ask"><h2>Hours for ${esc(e.name)}</h2><p>${where(p)}</p>${hoursRows(e.shift)}<div class="buttons"><button class="btn">Done</button><button type="button" class="btn plain" data-act="closeAsk">Cancel</button></div></form>`; }
+export function newForm(p){ return `<form id="new-form" class="ask"><h2>Add someone new</h2><p>${where(p)}</p><label>Name <input id="new-name" autocomplete="off" maxlength="30"></label><p id="new-say" role="alert"></p><div class="buttons"><button class="btn">Add</button><button type="button" class="btn plain" data-act="closeAsk">Cancel</button></div></form>`; }
+export function nearForm(name, near){ return `<h2>Is ${esc(name)} someone new?</h2><p>Already in the list: ${esc(near.join(', '))}.</p>${near.map(n=>`<button class="btn" data-act="useName" data-name="${esc(n)}">Use ${esc(n)}</button>`).join('')}<button class="btn plain" data-act="useName" data-name="${esc(name)}">${esc(name)} is someone new</button><button class="btn plain" data-act="closeAsk">Cancel</button>`; }
 
 export function changesForm(){
   const y=copy.year, m=copy.month;

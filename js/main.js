@@ -1,12 +1,15 @@
 // The page starts here. Draws the screen for where the person is, reads what it needs, and handles every tap.
-import { everythingChanged, fetchNow, isReading, known, shiftHours } from './data.js';
-import { changeList, changes, closeMonth, copy, isOpen, moveToNew, openMonth, saveMonth, setShift } from './edit.js';
+import { everythingChanged, fetchNow, isReading, known } from './data.js';
+import { changeList, changes, closeMonth, copy, discardChanges, isOpen, moveToNew, openMonth, saveMonth, setShift } from './edit.js';
 import { esc } from './escape.js';
-import { FIRST_YEAR, clock, isNow, isPhone, monthList, names, now, short, ui } from './ui.js';
-import { changesForm, fixForm, othersThatDay } from './view-fix.js';
+import { forgetUndo, startTyping } from './sheet-typing.js';
+import { alike, tidy } from './typing-rules.js';
+import { FIRST_YEAR, clock, isNow, isPhone, monthList, names, needing, now, short, ui } from './ui.js';
+import { changesForm, chosenHours, fixForm, hoursForm, moveEnd, nearForm, newForm, othersThatDay } from './view-fix.js';
 import { hoursView } from './view-hours.js';
 import { myShifts, whoAreYou } from './view-my.js';
 import { editSchedule, notesList, schedule, shiftList } from './view-schedule.js';
+import { aim, boxId, doubts, inBox } from './view-sheet.js';
 
 const $=id=>document.getElementById(id), PASSWORDS={wilddunes:'starter', schedule:'admin'}, ME='starter-schedule|me', ask=$('ask');
 // What only one login has comes first, so Schedule, Days Off and Hours are in the same place for everyone
@@ -24,10 +27,12 @@ function put(id, html){ if(shown[id]!==html){ shown[id]=html; $(id).innerHTML=ht
 function draw(){
   if(!ui.role) return;
   const had=document.activeElement, id=had && $('screen').contains(had) && had.id, wrap=$('hours-wrap'), left=wrap && wrap.scrollLeft, menu=$('show-list'), down=menu && menu.scrollTop;
+  ui.drawing=true;
   drawMonth(); drawStatus(); drawSave();
   put('tabs',Object.entries(TABS[ui.role]).map(([k,v])=>`<button data-act="tab" data-tab="${k}" data-name="${v}"${k===ui.tab?' class="on" aria-current="page"':''}>${v.replace(' Schedule','<span class="only-wide"> Schedule</span>')}</button>`).join(''));
   $('tabs').className=ui.role; document.body.dataset.screen=ui.tab;
-  if(put('screen',SCREENS[ui.tab]()) && id && $(id)) $(id).focus({preventScroll:true});
+  ui.stale=ui.typing; if(!ui.typing && put('screen',SCREENS[ui.tab]()) && id && $(id)) $(id).focus({preventScroll:true}); // a list that is open, or half typed, isn't drawn away
+  ui.drawing=false; if(ui.box && !(document.activeElement && document.activeElement.id===boxId(ui.box))){ ui.box=null; ui.typing=false; } if(ui.tab==='edit') aim();
   if(menu && $('show-list')) $('show-list').scrollTop=down;
   if($('hours-wrap') && wrap && shown.at===ui.year+ui.month) $('hours-wrap').scrollLeft=left; // sorting doesn't slide a phone back
   shown.at=ui.year+ui.month;
@@ -59,9 +64,10 @@ function drawSave(){
     NOT_SENT:`Not saved. No connection. ${still}`, UNSURE:`It isn’t certain that all of ${m} was saved. ${still} Save again.`,
     OLD_COPY:`Not saved. ${m} was changed after you opened it. ${still}`
   }[ui.save] || (n?(n===1?'1 change':n+' changes')+' not saved':'');
+  const discard=copy.half?'':'<button class="link" data-act="discard">Discard changes</button>'; // half saved: the website needs the rest first
   const bar=$('save-bar'); bar.hidden=!say; bar.className=ui.save==='saved'?'good':failed?'bad':'';
-  put('save-bar',`<span role="status">${esc(say)}</span>`+(!n || ui.save==='saving'?'':ui.save==='OLD_COPY'?`<button class="btn" data-act="moveToNew">Put my changes on the new ${m}</button>`
-    :`<button class="link" data-act="seeChanges">See changes</button><button class="btn" data-act="save">${failed?'Try again':'Save '+m}</button>`));
+  put('save-bar',`<span role="status">${esc(say)}</span>`+(!n || ui.save==='saving'?'':ui.save==='OLD_COPY'?`${discard}<button class="btn" data-act="moveToNew">Put my changes on the new ${m}</button>`
+    :`<button class="link" data-act="seeChanges">See changes</button>${discard}<button class="btn" data-act="save">${failed?'Try again':'Save '+m}</button>`));
   document.body.classList.toggle('has-bar',!bar.hidden);
 }
 
@@ -77,7 +83,7 @@ function read(){
   draw();
 }
 function go(tab, replace){
-  ui.tab=tab; ui.picking=false; ui.jump=tab==='schedule' || tab==='edit'; history[replace?'replaceState':'pushState']({tab:tab},'');
+  ui.tab=tab; ui.picking=ui.typing=false; ui.jump=tab==='schedule' || tab==='edit'; history[replace?'replaceState':'pushState']({tab:tab},'');
   scrollTo(0,0); draw();
 }
 function toMonth(year, month){
@@ -103,11 +109,11 @@ function toDay(){ // the whole month is in view on a computer, so only a phone m
 
 // ---- questions. Nobody loses changes without being asked ----
 let after=null, fixing=null;
-function open(html){ ask.innerHTML=html; if(!ask.open) ask.showModal(); }
+function open(html){ ask.innerHTML=html; ask.classList.toggle('roomy',html.startsWith('<div class="wide"')); if(!ask.open) ask.showModal(); }
 function leaving(then, stays){
   const n=changes(); if(!n || stays){ then(); return; }
   after=then;
-  open(`<h2>${esc(copy.month)} has ${n===1?'1 change that isn’t':n+' changes that aren’t'} saved.</h2><button class="btn" data-act="askSave">Save ${esc(copy.month)}</button><button class="btn plain" data-act="askThrow">Throw ${n===1?'it':'them'} away</button><button class="btn plain" data-act="closeAsk">Stay here</button>`);
+  open(`<h2>${esc(copy.month)} has ${n===1?'1 change that isn’t':n+' changes that aren’t'} saved.</h2><button class="btn" data-act="askSave">Save ${esc(copy.month)}</button><button class="btn plain" data-act="askThrow">Discard ${n===1?'it':'them'}</button><button class="btn plain" data-act="closeAsk">Stay here</button>`);
 }
 // Pressing outside a box closes it like Cancel. The press has to start there too, so selecting text doesn't close it
 let began=false;
@@ -118,7 +124,10 @@ ask.addEventListener('cancel',e=>{ if(ui.clash.length) e.preventDefault(); }); /
 ask.addEventListener('close',()=>draw());
 window.addEventListener('beforeunload',e=>{ if(changes() || copy.saving) e.preventDefault(); });
 
-function save(then){
+function save(then, sure){
+  after=then || null;
+  const odd=sure?[]:[...new Set(changeList().map(c=>c.day))].flatMap(d=>doubts(d).map(x=>short(copy.year,copy.month,d)+': '+x+'.'));
+  if(odd.length){ open(`<h2>Is this right?</h2><p>${odd.map(esc).join('<br>')}</p><div class="buttons"><button class="btn" data-act="closeAsk">Go back</button><button class="btn plain" data-act="saveAnyway">Save it</button></div>`); return; }
   if(!copy.shifts.length && !confirm(`${copy.month} would have no shifts at all. Save it empty?`)) return;
   ui.save='saving'; draw();
   saveMonth().then(()=>{ Object.assign(ui,{save:'saved', savedAt:Date.now(), savedMonth:copy.month}); draw(); if(then) then(); }, e=>{ ui.save=e.code||'UNSURE'; draw(); });
@@ -137,11 +146,11 @@ function fixRows(){ // shows only the questions that matter for what is chosen
   $('fix-both-row').hidden=!busy.length; $('fix-both-say').textContent=busy.length?`Keep ${busy.map(e=>e.course+' '+e.slot).join(' and ')} too. Without this it becomes open.`:'';
 }
 function fixDone(){
-  const p=fixing, other=picked('fix-who','fix-someone'), name=(other?$('fix-new').value:$('fix-who').value).trim().replace(/\|/g,''), time=($('fix-time').value || $('fix-other').value).trim().replace(/\|/g,'');
+  const p=fixing, other=picked('fix-who','fix-someone'), name=(other?$('fix-new').value:$('fix-who').value).trim().replace(/\|/g,''), time=$('fix-time').value || chosenHours();
   const say=(text,id)=>{ $('fix-say').textContent=text; $(id).focus(); };
   if(other && !name) return say('Type the name first.','fix-new');
-  if(name && !shiftHours(time)) return say('Write the time like 10-6.','fix-other');
-  const near=other?names().filter(n=>n!==name && n.split(' ')[0].toLowerCase()===name.split(' ')[0].toLowerCase()):[];
+  if(other) ui.fine.push(name); // asked about here, so not again when saving
+  const near=other?alike(name,names().filter(n=>n!==name)):[];
   if(near.length && fixing.asked!==name){ fixing.asked=name; return say(`${near.join(' and ')} ${near.length===1?'is':'are'} already in the list. Press Done again if ${name} is someone else.`,'fix-new'); }
   if(name && !$('fix-both').checked) othersThatDay(p,name).forEach(e=>setShift(p.day,e.course,e.slot,'',''));
   setShift(p.day, p.course, p.slot, name, time);
@@ -162,10 +171,23 @@ const ACT={
   fix:d=>{ fixing={day:Number(d.day), course:d.course, slot:d.slot}; open(fixForm(fixing)); fixRows(); $('fix-who').focus(); },
   notes:()=>open(notesList()),
   shifts:()=>open(shiftList()),
+  nextOpen:()=>{ // the next day after the last one that was filled
+    const all=needing(copy.year,copy.month), at=ui.lastBox, to=all.find(x=>at && x.day>at.day) || all[0]; if(!to) return;
+    const el=$(boxId({...to, slot:'Early'})); if(el) el.focus(); else ACT.fix({...to, slot:'Early'});
+  },
+  pick:d=>typing.pick(d.name),
+  useName:d=>{ // the name of someone new, or the one that was meant
+    const busy=othersThatDay(asking,d.name)[0]; if(busy){ open(`<h2>${esc(d.name)} already works ${esc(busy.course+' '+busy.slot)} that day.</h2><button class="btn" data-act="closeAsk">Close</button>`); return; }
+    if(!names().includes(d.name)) ui.fine.push(d.name);
+    ask.close(); typing.place(asking,d.name);
+  },
+  saveAnyway:()=>{ ask.close(); save(after,true); },
+  discard:()=>{ const n=changes(); open(`<h2>Discard ${n===1?'this change':'these '+n+' changes'}?</h2><p>${esc(copy.month)} goes back to what everyone sees now.</p><button class="btn" data-act="discardAll">Discard ${n===1?'it':'them'}</button><button class="btn plain" data-act="closeAsk">Keep ${n===1?'it':'them'}</button>`); },
+  discardAll:()=>{ discardChanges(); forgetUndo(); ui.save=''; ask.close(); read(); },
   seeChanges:()=>open(changesForm()),
   putBack:d=>{ const c=changeList().find(x=>x.day===Number(d.day) && x.course===d.course && x.slot===d.slot); setShift(c.day, c.course, c.slot, c.was?c.was.name:'', c.was?c.was.shift:''); draw(); if(changes()) open(changesForm()); else ask.close(); },
   save:()=>save(),
-  moveToNew:()=>moveToNew().then(clash=>{ ui.save=''; ui.clash=clash; everythingChanged(); draw(); if(clash.length) askClashes(); }, ()=>{ ui.save='NOT_SENT'; draw(); }),
+  moveToNew:()=>moveToNew().then(clash=>{ ui.save=''; ui.clash=clash; forgetUndo(); everythingChanged(); draw(); if(clash.length) askClashes(); }, ()=>{ ui.save='NOT_SENT'; draw(); }),
   clash:d=>{ const c=ui.clash.shift(); if(d.use==='mine') setShift(c.day, c.course, c.slot, c.now?c.now.name:'', c.now?c.now.shift:''); askClashes(); },
   askSave:()=>{ ask.close(); save(after); },
   askThrow:()=>{ ask.close(); closeMonth(); ui.save=''; after(); },
@@ -175,7 +197,8 @@ const CHANGE={
   month:v=>{ const p=v.split('|'); if(p[1]) toMonth(Number(p[0]),p[1]); else toYear(Number(v)); },
   'fix-slot':v=>{ const p=v.split('|'); Object.assign(fixing,{course:p[0], slot:p[1]}); open(fixForm(fixing)); fixRows(); $('fix-slot').focus(); },
   'fix-who':()=>{ $('fix-both').checked=false; fixRows(); if(picked('fix-who','fix-someone')) $('fix-new').focus(); },
-  'fix-time':()=>{ fixRows(); if(picked('fix-time','fix-another')) $('fix-other').focus(); },
+  'fix-time':()=>{ fixRows(); if(picked('fix-time','fix-another')) $('from').focus(); },
+  from:()=>moveEnd(),
   'show-pw':()=>{ $('pw').type=$('show-pw').checked?'text':'password'; }
 };
 const SUBMIT={
@@ -185,11 +208,19 @@ const SUBMIT={
     $('pw').value=''; ui.role=role; ui.who=''; if(role==='admin') remember(); start(role);
   },
   'who-form':()=>{ ui.who=$('my-name').value; remember(); go('my',true); },
-  'fix-form':fixDone
+  'fix-form':fixDone,
+  'hours-form':()=>{ const shift=chosenHours(); ask.close(); typing.place(asking,nameIn(asking),shift); },
+  'new-form':()=>{
+    const typed=tidy($('new-name').value), name=typed===typed.toLowerCase()?typed.replace(/(^|[\s'-])[a-z]/g,c=>c.toUpperCase()):typed;
+    if(!/[a-z]/i.test(name) || /[\d,]/.test(name)){ $('new-say').textContent='Type only the name, like Alex or Alex B.'; $('new-name').focus(); return; }
+    const same=names().find(n=>n.toLowerCase()===name.toLowerCase()), near=same?[]:alike(name,names()); if(same) ACT.useName({name:same}); else if(near.length) open(nearForm(name,near)); else ACT.useName({name});
+  }
 };
 document.addEventListener('click',e=>{ const b=e.target.closest('[data-act]'); if(!b || b.disabled) return; if(ui.save==='saved'){ ui.save=''; drawSave(); } ACT[b.dataset.act](b.dataset); });
 // On a phone the names are a menu. It stays open while names are ticked, and closes with a press anywhere else or Esc
 function tickWho(name, on){ ui.show=!name?[]:on?ui.show.concat(name).sort():ui.show.filter(n=>n!==name); draw(); $('tick-everyone').checked=!ui.show.length; }
+let asking=null; // the box that other hours or someone new is for
+const nameIn=p=>inBox(p).name, typing=startTyping(draw,()=>save(),tickWho,(what,p)=>{ asking=p; open(what==='new'?newForm(p):hoursForm(p)); $(what==='new'?'new-name':'from').focus(); });
 document.addEventListener('toggle',e=>{ if(e.target.id==='show' && e.target.isConnected) ui.picking=e.target.open; },true);
 document.addEventListener('pointerdown',e=>{ if(ui.picking && $('show') && !e.target.closest('#show')) $('show').open=ui.picking=false; });
 document.addEventListener('keydown',e=>{ if(e.key==='Escape' && ui.picking && $('show')){ $('show').open=ui.picking=false; $('show-summary').focus(); } });
