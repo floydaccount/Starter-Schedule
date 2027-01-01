@@ -21,7 +21,7 @@ export const moreMonths=()=>comingMonths(ui.months+SHOWN).length>comingMonths(ui
 // One month to press days in. "all" also opens the days that have been, for the scheduler
 function askMonth(year, month, name, all){
   const first=dateOf(year,month,1).getDay(), mine=yearShifts(year).filter(e=>e.name===name && e.month===month), posted=yearShifts(year).some(e=>e.month===month), n=daysOffCount(year,month,name), ready=!unasked(year);
-  let h=`<section class="ask-month"><h2>${month} ${year}${n?`<small>${many(n)} off</small>`:''}</h2><div class="mini">${DAYS.map(d=>`<b aria-hidden="true">${d.slice(0,3)}</b>`).join('')}${'<span></span>'.repeat(first)}`;
+  let h=`<section class="ask-month"><h2>${month} ${year}${n?` <small>${many(n)} off</small>`:''}</h2><div class="mini">${DAYS.map(d=>`<b aria-hidden="true">${d.slice(0,3)}</b>`).join('')}${'<span></span>'.repeat(first)}`;
   for(let d=1;d<=daysIn(year,month);d++){
     const off=isOff(year,month,name,d), e=mine.find(x=>dayOf(x)===d), gone=!all && back(year,month,d);
     h+=`<button id="ask-${year}-${month}-${d}" data-act="day" data-year="${year}" data-month="${month}" data-day="${d}" data-name="${esc(name)}" aria-pressed="${off}" aria-label="${esc(short(year,month,d)+(e?', you work '+e.shift:''))}" class="${off?'is-off':''}${e?' '+e.course.toLowerCase():''}${isMarked(year,month,name,d)?' changed':''}"${gone || !ready?' disabled':''}><b>${d}</b><small>${off?'Off':e?esc(e.shift):''}</small></button>`;
