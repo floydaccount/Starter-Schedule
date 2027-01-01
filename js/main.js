@@ -165,7 +165,7 @@ function saveDays(then){
   const was=ui.off.save; ui.off.save='saving'; ui.off.posted=posted(); draw();
   saveOff().then(()=>{ Object.assign(ui.off,{save:'saved', at:Date.now()}); draw(); if(then) then(); }, e=>{ Object.assign(ui.off,{save:codeOf(e.code,was), why:e.message}); draw(); });
 }
-const CODES=['NOT_SENT','BUSY','CHANGED','INVALID','PARTIAL','NO_BACKUP'], codeOf=(c,was)=>c==='SIGN_IN'?was:CODES.includes(c)?c:'UNSURE'; // signed out: as it was before, so it can be done again after signing in
+const CODES=['NOT_SENT','BUSY','CHANGED','INVALID','PARTIAL','NO_BACKUP'], codeOf=(c,was)=>c==='SIGN_IN'?was:c==='NOT_ALLOWED'?'INVALID':CODES.includes(c)?c:'UNSURE'; // signed out: as it was before, so it can be done again after signing in
 function askClashes(){
   const c=ui.clash[0]; if(!c){ ask.close(); return; }
   const say=x=>c.note?x?'“'+x+'”':'no note':x?x.name+' '+x.shift:'open';
