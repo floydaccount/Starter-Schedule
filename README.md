@@ -6,7 +6,13 @@ The schedule website for golf course starters on the Links and Harbor courses.
 
 Starters use it to see when they work and to ask for days off. The scheduler uses it to make each month's schedule, either on the page or from the Excel workbook, and to see hours and days off.
 
-It works the same on a phone and a computer. There are two passwords: one for starters, who then choose their name once, and one for the scheduler.
+It works the same on a phone and a computer. There are three passwords:
+
+- the **starters'** password, which opens the schedule. Starters choose their name once, and stay signed in for 60 days.
+- the **schedule** password, which also opens **Edit Schedule**.
+- the **upload** password, which also opens **Tools**. The page asks for it there, once. Signing in with it goes straight to Tools.
+
+The last two work for 12 hours, or until the tab is closed. If that runs out while something isn't saved, the page asks for the password again and everything is still there.
 
 ## Making or changing a month
 
@@ -23,13 +29,13 @@ After a save, **Undo** brings back the month from before.
 
 You need the Excel workbook you already keep, with one tab per month. There is nothing to convert.
 
-1. Sign in with the schedule password and open **Tools**, then **Upload a month**.
-2. Type the upload password and choose the workbook. It opens on the newest month in the file.
-3. Look over the month. Anything with a dashed line around it is different from the website.
+1. Open **Tools**. It asks for the upload password the first time.
+2. Under **Upload a month**, choose the workbook. It opens on the newest month in the file.
+3. Look over the month. Anything with a dashed line around it is different from the website. Press a date in the list to go to that day.
    - **Who is ...?** appears for a name the website doesn't know. Choose the starter, or say it's someone new. The website remembers your answer.
    - **Fix in Excel first** lists mistakes that have to be fixed in the workbook. Save it, then choose it again.
    - **Please check** lists anything the website had to fill in, such as a missing shift time.
-4. Press **Publish**. If something is wrong, **Undo** brings back the version from before.
+4. Press **Publish**. If something is wrong, **Undo** brings back the version from before. It warns you if the month was changed after the upload, because those changes go too.
 
 ### How the workbook is read
 
@@ -43,7 +49,7 @@ You need the Excel workbook you already keep, with one tab per month. There is n
 
 Use this when someone is in the schedule under two names.
 
-1. Open **Tools**, then **Clean up names**, and type the upload password.
+1. Open **Tools**, then **Clean up names**.
 2. For each pair under **Likely the same person**, choose whether they are. Leave any you aren't sure of. **All names** is for correcting any other spelling.
 3. Press **See what will change**, then **Save**. Every month changes, and the next Excel upload uses the new names too.
 
@@ -96,7 +102,7 @@ Run the checks with [Node.js](https://nodejs.org) 22 or newer:
 
 ```
 node --test tests/
-node --test apps-script/dev/rules.test.js
+node --test apps-script/dev/rules.test.js apps-script/dev/names.test.js
 ```
 
 Saving and undo are tested on Google itself, using a separate test project. See [`apps-script/dev/README.md`](apps-script/dev/README.md).
@@ -116,13 +122,18 @@ clasp update-deployment <deployment id>
 
 Always update the existing deployment. A new one gets a new address, and the website would keep using the old one. The deployment id is the part of the address in `js/config.js` between `/s/` and `/exec`.
 
-**One-time setup:** `clasp` needs a `.clasp.json` file containing the script's id, which is not in this repo. The script also needs two Script Properties, set under Project Settings in the Apps Script editor:
+**One-time setup:** `clasp` needs a `.clasp.json` file containing the script's id, which is not in this repo. The script also needs these Script Properties, set under Project Settings in the Apps Script editor:
 
 | Property | Value |
 |---|---|
 | `SHEET_ID` | The id of the Google Sheet, from its web address |
+| `STARTER_PASSWORD` | The starters' password |
+| `SCHEDULER_PASSWORD` | The schedule password |
 | `ADMIN_PASSWORD` | The upload password |
+| `REQUIRE_SIGN_IN` | `yes` once the page sends a key with every request. Without it, anyone who knows the script's address can read and change the schedule |
+
+The passwords are only kept there. The page sends what someone types to the script once and gets a key back, and the browser keeps the key, never the password. To change a password, change its property. Anyone who signed in with the old one then has to sign in again.
 
 ## Keep out of this repo
 
-It is public. Never commit the real workbooks, exports from the Sheet, the upload password, the Sheet's id or `.clasp.json`. Use invented names in tests.
+It is public. Never commit the real workbooks, exports from the Sheet, any of the passwords, the Sheet's id or `.clasp.json`. Use invented names in tests.
