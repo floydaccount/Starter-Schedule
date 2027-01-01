@@ -42,12 +42,12 @@ function keep(key, value){
   try { localStorage.setItem(PREFIX+key, JSON.stringify(had[key])); } catch(e){} // a full or closed store only makes opening slower
 }
 
-// Keys: "year|2026", "notes|2026", "requests|2026|December", "month|2026|December", "roster"
+// Keys: "year|2026", "notes|2026", "requests|2026", "month|2026|December", "roster"
 function paramsFor(key){
   var p=key.split('|');
   if(p[0]==='year') return {action:'getYear', year:p[1]};
   if(p[0]==='notes') return {action:'getCourseNotes', year:p[1]};
-  if(p[0]==='requests') return {action:'getRequests', month:p[2], year:p[1]};
+  if(p[0]==='requests') return {action:'getRequests', year:p[1]}; // {January: {name: [days]}}
   if(p[0]==='month') return {action:'getSchedule', month:p[2], year:p[1]};
   return {action:'getRoster'};
 }
@@ -65,6 +65,10 @@ export function sameYearCopy(year, month, entries){ // after a save: put the sav
 
 export function sameNotesCopy(year, month, notes){ // the same for course notes
   var n=known('notes|'+year); if(n) keep('notes|'+year, n.value.filter(function(x){ return x.month!==month; }).concat(notes));
+}
+
+export function sameRequestsCopy(year, month, name, days){ // and for the days off of one person
+  var all=known('requests|'+year), value=Object.assign({}, all && all.value); value[month]=Object.assign({}, value[month]); value[month][name]=days; keep('requests|'+year, value);
 }
 
 // ---- small helpers ----

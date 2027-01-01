@@ -1,5 +1,5 @@
 // The scheduler's copy of one month: changing shifts and course notes, and saving them. Saving is only possible from the newest copy.
-import { apiCall } from './backend.js';
+import { send } from './backend.js';
 import { COURSES, MONTHS, dayOf, everythingChanged, fetchNow, inOrder, sameNotesCopy, sameYearCopy } from './data.js';
 
 export const copy = { year:0, month:'', there:null, shifts:null, base:'', notes:{}, notesBase:{}, saving:false }; // notes: {"19|Harbor": text}
@@ -99,25 +99,19 @@ function wanted(){
 }
 function same(a, b){ var t=function(x){ return JSON.stringify([x.shifts.map(function(e){ return [e.day,e.course,e.slot,e.name,e.shift].join('|'); }).sort(), x.notes.map(function(n){ return [n.day,n.course,n.note].join('|'); }).sort()]); }; return t(a)===t(b); }
 
-// The script does all of it or nothing. Rejects with the script's .code and .message, or NOT_SENT (nothing was sent) or UNSURE (no answer came back)
-function ask(body){
-  function fail(code, message){ var e=new Error(message || code); e.code=code; throw e; }
-  if(navigator.onLine===false) return Promise.reject(Object.assign(new Error('NOT_SENT'), {code:'NOT_SENT'}));
-  return apiCall(body).then(function(data){ if(!data || data.status!=='success') fail(data && data.code || 'UNSURE', data && data.message); return data; }, function(){ fail('UNSURE'); });
-}
 function everyoneSees(year, month, there){
   everythingChanged(); sameYearCopy(year, month, dated(month, there.shifts));
   sameNotesCopy(year, month, there.notes.map(function(n){ return Object.assign({month:month, year:year}, n); }));
 }
 
 // The month's shifts and course notes, in one request. "people" are the new names in it. CHANGED: somebody else saved this month in the
-// meantime. After UNSURE the same request can be sent again: the script sees when it is there already
+// meantime. After UNSURE or PARTIAL the same request can be sent again to finish it, or undone
 export function saveMonth(people){
   var year=copy.year, month=copy.month, before=copy.there, after=wanted();
   copy.saving=true;
-  return ask({action:'saveMonth', year:year, month:month, base:before, shifts:after.shifts, notes:after.notes, newStarters:people}).then(function(){
+  return send({action:'saveMonth', year:year, month:month, base:before, shifts:after.shifts, notes:after.notes, newStarters:people}).then(function(){
     copy.saving=false; show(year, month, after); saved={year:year, month:month, before:before, after:after}; everyoneSees(year, month, after);
-  }, function(e){ copy.saving=false; throw e; });
+  }, function(e){ copy.saving=false; if(e.code==='UNSURE' || e.code==='PARTIAL') saved={year:year, month:month, before:before, after:after, part:true}; throw e; });
 }
 
 export function canUndo(){ return !!saved; }
@@ -125,11 +119,12 @@ export function forgetSave(){ saved=null; }
 // Puts the month back to how it was before the last save. CHANGED: it isn't the month that was saved any more. NO_BACKUP: it was uploaded since
 export function undoSave(){
   var s=saved; copy.saving=true;
-  return ask({action:'undoMonth', year:s.year, month:s.month, base:s.after}).catch(function(e){
+  return send({action:'undoMonth', year:s.year, month:s.month, base:s.after}).catch(function(e){
     if(e.code!=='CHANGED' && e.code!=='UNSURE') throw e; // otherwise an earlier try may have arrived, so look
     return Promise.all([fetchNow('month|'+s.year+'|'+s.month, true), fetchNow('notes|'+s.year, true)]).then(function(got){ return same(rows(got, s.month), s.before); }, function(){ return false; }).then(function(back){ if(!back) throw e; });
   }).then(function(){
-    copy.saving=false; saved=null; if(isOpen(s.year, s.month)) show(s.year, s.month, s.before); everyoneSees(s.year, s.month, s.before);
+    copy.saving=false; saved=null; if(!s.part && isOpen(s.year, s.month)) show(s.year, s.month, s.before); // what was never saved stays in the copy
+     everyoneSees(s.year, s.month, s.before);
   }, function(e){ copy.saving=false; if(e.code==='CHANGED' || e.code==='NO_BACKUP') saved=null; throw e; });
 }
 export function monthAfter(year, month, by){ var i=year*12+MONTHS.indexOf(month)+by; return {year:Math.floor(i/12), month:MONTHS[((i%12)+12)%12]}; }

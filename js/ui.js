@@ -10,6 +10,8 @@ export const ui={
   day:0, jump:false,              // the day a phone opens the list at, until everything is read or the person scrolls
   show:[], picking:false,         // Schedule: the names ticked in Show, none for everyone, and whether that menu is open
   sort:{by:'total', down:true},   // Hours: 'name', a month or 'total'
+  months:6, offWho:'',            // Days Off: how many months a starter sees, and on a phone whose days the scheduler is marking
+  offSort:{by:'name', down:false}, off:{save:'', why:'', at:0}, // 'name', 'off', 'hours' or a day, and how saving days off went
   box:null, lastBox:null, typing:false, // Edit Schedule: the box someone is in, the last one, and whether something is being chosen in it
   drawing:false, stale:false,     // stale: the screen wasn't drawn because of that
   fine:[],                        // new names the scheduler said are right
@@ -36,14 +38,17 @@ export function notesOf(y,m,mine){
   if(mine && isOpen(y,m)) return Object.keys(copy.notes).map(k=>({month:m, day:Number(k.split('|')[0]), course:k.split('|')[1], note:copy.notes[k]})).sort((a,b)=>a.day-b.day || COURSES.indexOf(a.course)-COURSES.indexOf(b.course));
   return ((known('notes|'+y)||{value:[]}).value).filter(n=>n.month===m);
 }
-export const offOn=(y,m,d)=>{ const all=(known('requests|'+y+'|'+m)||{value:{}}).value; return Object.keys(all).filter(n=>(all[n]||[]).includes(d)).sort(); };
+export const offOn=(y,m,d)=>{ const all=((known('requests|'+y)||{value:{}}).value)[m]||{}; return Object.keys(all).filter(n=>(all[n]||[]).includes(d)).sort(); };
 // Everyone in the list of starters, and anyone who has shifts
 export const names=()=>{ const t=new Date().getFullYear(); return [...new Set(((known('roster')||{value:[]}).value).concat([ui.year,t,t+1].flatMap(y=>yearShifts(y).map(e=>e.name))))].sort(); };
 
 // The months to choose from: every one with a schedule and the next one, plus the one we are in and the one on screen
 export function monthList(){
   const at=new Set(), t=now(), number=(y,m)=>y*12+MONTHS.indexOf(m);
-  for(let y=FIRST_YEAR;y<=t.year+1;y++) yearShifts(y).forEach(e=>{ if(MONTHS.includes(e.month)) at.add(number(y,e.month)); });
+  for(let y=FIRST_YEAR;y<=t.year+1;y++){
+    yearShifts(y).forEach(e=>{ if(MONTHS.includes(e.month)) at.add(number(y,e.month)); });
+    const off=(known('requests|'+y)||{value:{}}).value; if(ui.tab==='off') MONTHS.forEach(m=>{ if(y>=t.year && Object.values(off[m]||{}).some(d=>d.length)) at.add(number(y,m)); }); // months someone asked for already
+  }
   at.add(number(t.year,t.month)); at.add(Math.max(...at)+1); at.add(number(ui.year,ui.month));
   return [...at].sort((a,b)=>a-b).map(i=>({year:Math.floor(i/12), month:MONTHS[i%12]}));
 }

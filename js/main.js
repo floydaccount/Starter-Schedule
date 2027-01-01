@@ -1,14 +1,17 @@
 // The page starts here. Draws the screen for where the person is, reads what it needs, and handles every tap.
 import { everythingChanged, fetchNow, isReading, known } from './data.js';
-import { canUndo, changeList, changes, closeMonth, copy, discardChanges, forgetSave, isOpen, moveToNew, noteChanges, openMonth, saveMonth, setNote, setShift, undoSave } from './edit.js';
+import { changeList, changes, closeMonth, copy, discardChanges, forgetSave, isOpen, moveToNew, noteChanges, openMonth, saveMonth, setNote, setShift, undoSave } from './edit.js';
 import { esc } from './escape.js';
+import { discardOff, offCount, saveOff, switchDay } from './off.js';
 import { changeNote, forgetUndo, startTyping } from './sheet-typing.js';
 import { alike, needsWord, tidy } from './typing-rules.js';
 import { FIRST_YEAR, clock, isNow, isPhone, monthList, names, needing, now, short, ui } from './ui.js';
 import { changesForm, chosenHours, fixForm, hoursForm, moveEnd, nearForm, newForm, noteForm, othersThatDay } from './view-fix.js';
+import { bar } from './view-bar.js';
 import { hoursView } from './view-hours.js';
 import { myShifts, whoAreYou } from './view-my.js';
 import { editSchedule, notesList, schedule, shiftList } from './view-schedule.js';
+import { askOff, whoIsOff } from './view-off.js';
 import { aim, boxId, doubts, inBox } from './view-sheet.js';
 
 const $=id=>document.getElementById(id), PASSWORDS={wilddunes:'starter', schedule:'admin'}, ME='starter-schedule|me', ask=$('ask');
@@ -18,7 +21,7 @@ const BOTH={schedule:'Schedule', off:'Days Off', hours:'Hours'}, TABS={starter:{
 // ---- drawing ----
 const soon=title=>`<div class="small"><h1>${title}</h1><p class="empty">Not in this trial version yet.</p></div>`;
 const SCREENS={
-  my:()=>ui.who?myShifts():whoAreYou(), schedule, edit:editSchedule, hours:hoursView, off:()=>soon('Days Off'),
+  my:()=>ui.who?myShifts():whoAreYou(), schedule, edit:editSchedule, hours:hoursView, off:()=>ui.role==='admin'?whoIsOff():ui.who?askOff():whoAreYou(),
   tools:()=>soon('Tools')
 };
 const shown={}; // what each part of the page holds now. Drawing the same again would close a list that is open
@@ -26,7 +29,7 @@ function put(id, html){ if(shown[id]!==html){ shown[id]=html; $(id).innerHTML=ht
 
 function draw(){
   if(!ui.role) return;
-  const had=document.activeElement, id=had && $('screen').contains(had) && had.id, wrap=$('hours-wrap'), left=wrap && wrap.scrollLeft, menu=$('show-list'), down=menu && menu.scrollTop;
+  const had=document.activeElement, id=had && $('screen').contains(had) && had.id, wrap=$('hours-wrap') || $('off-wrap'), left=wrap && wrap.scrollLeft, top=wrap && wrap.scrollTop, menu=$('show-list'), down=menu && menu.scrollTop;
   ui.drawing=true;
   drawMonth(); drawStatus(); drawSave();
   put('tabs',Object.entries(TABS[ui.role]).map(([k,v])=>`<button data-act="tab" data-tab="${k}" data-name="${v}"${k===ui.tab?' class="on" aria-current="page"':''}>${v.replace(' Schedule','<span class="only-wide"> Schedule</span>')}</button>`).join(''));
@@ -34,7 +37,7 @@ function draw(){
   ui.stale=ui.typing; if(!ui.typing && put('screen',SCREENS[ui.tab]()) && id && $(id)) $(id).focus({preventScroll:true}); // a list that is open, or half typed, isn't drawn away
   ui.drawing=false; if(ui.box && !(document.activeElement && document.activeElement.id===boxId(ui.box))){ ui.box=null; ui.typing=false; } if(ui.tab==='edit') aim();
   if(menu && $('show-list')) $('show-list').scrollTop=down;
-  if($('hours-wrap') && wrap && shown.at===ui.year+ui.month) $('hours-wrap').scrollLeft=left; // sorting doesn't slide a phone back
+  const again=wrap && $(wrap.id); if(again && again!==wrap && shown.at===ui.year+ui.month){ again.scrollLeft=left; again.scrollTop=top; } // sorting or marking a day doesn't move a long table
   shown.at=ui.year+ui.month;
   if(ui.jump) toDay();
 }
@@ -48,33 +51,19 @@ function drawMonth(){
   $('month').value=byYear()?ui.year:ui.year+'|'+ui.month; $('month').setAttribute('aria-label',what);
   $('earlier').disabled=i<1; $('earlier').setAttribute('aria-label',what+' before'); $('later').disabled=i===(byYear()?years:list).length-1; $('later').setAttribute('aria-label','Next '+what.toLowerCase());
   $('today').style.visibility=byYear() || isNow(ui.year,ui.month)?'hidden':'';
-  document.body.classList.toggle('no-month',ui.tab==='off' || ui.tab==='tools' || (ui.tab==='my' && !ui.who)); // nothing to choose there yet
+  document.body.classList.toggle('no-month',(ui.tab==='off' && ui.role!=='admin') || ui.tab==='tools' || (ui.tab==='my' && !ui.who)); // no month to choose there
 }
 // Says something only while it is reading, or when that failed
 function drawStatus(){
   const k=known('year|'+ui.year), old=k && k.at?' This is the schedule from '+(new Date(k.at).toDateString()===new Date().toDateString()?'':new Date(k.at).toLocaleDateString([], {month:'short', day:'numeric'})+', ')+clock(k.at)+'.':'';
-  const reading=isReading('year|'+ui.year) || (ui.tab==='edit' && isReading('month|'+ui.year+'|'+ui.month));
+  const reading=isReading('year|'+ui.year) || (ui.tab==='edit' && isReading('month|'+ui.year+'|'+ui.month)) || (ui.tab==='off' && isReading('requests|'+ui.year));
   $('status').className=ui.offline?'bad':''; $('status').hidden=!ui.offline && !(reading && k);
   put('status',ui.offline?`<span>No connection.${esc(old)}</span> <button class="link" data-act="retry">Try again</button>`:'Checking for changes…');
 }
 function drawSave(){
-  const n=changes(), m=copy.month, still=n===1?'Your change is still here.':`Your ${n} changes are still here.`, failed=/^(undo )?[A-Z]/.test(ui.save);
-  const was=ui.savedMonth, say={
-    saving:`Saving ${m}… keep this page open.`, saved:`${was} saved at ${clock(ui.savedAt)}. Everyone sees it now.`,
-    NOT_SENT:`Not saved. No connection. ${still}`, UNSURE:`The website didn’t answer, so it isn’t certain that ${m} was saved. ${still} Try again.`,
-    BUSY:`Not saved. Someone else is saving right now. ${still} Try again in a minute.`, CHANGED:`Not saved. ${m} was changed after you opened it. ${still}`,
-    INVALID:`${/nothing (was|has been) saved/i.test(ui.why)?'':'Not saved. '}${ui.why} ${still}`, PARTIAL:`The save stopped partway, so ${m} may be mixed up on the website. ${still} Try again.`,
-    'undo saving':`Putting ${was} back… keep this page open.`, 'undo saved':`${was} is back to how it was before that save. Everyone sees it now.`,
-    'undo NOT_SENT':'Not undone. No connection.', 'undo UNSURE':`The website didn’t answer, so it isn’t certain that ${was} was put back. Try again.`,
-    'undo BUSY':'Not undone. Someone else is saving right now. Try again in a minute.', 'undo CHANGED':`Not undone. ${was} was changed by someone else after that save.`,
-    'undo NO_BACKUP':`Not undone. ${was} was uploaded after that save.`, 'undo PARTIAL':`The undo stopped partway, so ${was} may be mixed up on the website. Try again.`
-  }[ui.save] || (n?(n===1?'1 change':n+' changes')+' not saved':'');
-  const undoing=ui.save.startsWith('undo '), busy=/saving$/.test(ui.save), good=/saved$/.test(ui.save), link=(act,text)=>`<button class="link" data-act="${act}">${text}</button>`;
-  const bar=$('save-bar'); bar.hidden=!say; bar.className=good?'good':failed?'bad':'';
-  put('save-bar',`<span role="status">${esc(say)}</span>`+(busy || !say?'':good || undoing?(canUndo()?good?link('undoSave','Undo'):'<button class="btn" data-act="undoNow">Try again</button>':'')+link('closeBar','Close')
-    :ui.save==='CHANGED'?`${link('discard','Discard changes')}<button class="btn" data-act="moveToNew">Put my changes on the new ${m}</button>`
-    :`${link('seeChanges','See changes')}${link('discard','Discard changes')}<button class="btn" data-act="save">${failed?'Try again':'Save '+m}</button>`));
-  document.body.classList.toggle('has-bar',!bar.hidden);
+  const b=bar(), box=$('save-bar'); box.hidden=!b.say; box.className=b.look || '';
+  put('save-bar',b.say?`<span role="status">${esc(b.say)}</span>${b.buttons}`:'');
+  document.body.classList.toggle('has-bar',!box.hidden);
 }
 
 // ---- reading ----
@@ -82,7 +71,8 @@ function read(){
   const t=now(), keys=['roster','year|'+ui.year,'notes|'+ui.year,'year|'+t.year,'notes|'+t.year,'year|'+(t.year+1)]; // next year too: the choice of months needs it
   for(let y=FIRST_YEAR;y<t.year;y++) if(!known('year|'+y)) keys.push('year|'+y);
   if(t.month==='December') keys.push('notes|'+(t.year+1));
-  if(ui.tab==='edit') keys.push('requests|'+ui.year+'|'+ui.month);
+  if(ui.tab==='edit' || ui.tab==='off') keys.push('requests|'+ui.year);
+  if(ui.tab==='off') keys.push('requests|'+t.year,'requests|'+(t.year+1));
   const all=[...new Set(keys)]; let left=all.length, bad=false;
   all.forEach(k=>fetchNow(k).catch(()=>{ bad=true; }).then(()=>{ ui.offline=bad; left--; draw(); if(!left) ui.jump=false; }));
   if(ui.tab==='edit' && !copy.saving && !(isOpen(ui.year,ui.month) && changes())) openMonth(ui.year,ui.month).then(draw, ()=>{ ui.offline=true; draw(); });
@@ -121,6 +111,11 @@ function leaving(then, stays){
   after=then;
   open(`<h2>${esc(copy.month)} has ${n===1?'1 change that isn’t':n+' changes that aren’t'} saved.</h2><button class="btn" data-act="askSave">Save ${esc(copy.month)}</button><button class="btn plain" data-act="askThrow">Discard ${n===1?'it':'them'}</button><button class="btn plain" data-act="closeAsk">Stay here</button>`);
 }
+function leavingOff(then){ // the same for days off
+  const n=offCount(); if(!n){ then(); return; }
+  after=then;
+  open(`<h2>${n===1?'1 day isn’t':n+' days aren’t'} saved.</h2><button class="btn" data-act="offSaveGo">Save</button><button class="btn plain" data-act="offThrow">Discard ${n===1?'it':'them'}</button><button class="btn plain" data-act="closeAsk">Stay here</button>`);
+}
 // Pressing outside a box closes it like Cancel. The press has to start there too, so selecting text doesn't close it
 let began=false;
 const outside=e=>{ const r=ask.getBoundingClientRect(); return e.target===ask && (e.clientX<r.left || e.clientX>r.right || e.clientY<r.top || e.clientY>r.bottom); };
@@ -128,7 +123,7 @@ ask.addEventListener('pointerdown',e=>{ began=outside(e); });
 ask.addEventListener('click',e=>{ if(began && outside(e) && !ui.clash.length) ask.close(); });
 ask.addEventListener('cancel',e=>{ if(ui.clash.length) e.preventDefault(); }); // each clash needs an answer
 ask.addEventListener('close',()=>draw());
-window.addEventListener('beforeunload',e=>{ if(ui.typing) document.activeElement.blur(); if(changes() || copy.saving) e.preventDefault(); });
+window.addEventListener('beforeunload',e=>{ if(ui.typing) document.activeElement.blur(); if(changes() || offCount() || copy.saving || ui.off.save==='saving') e.preventDefault(); });
 
 function save(then, sure){
   after=then || null;
@@ -137,7 +132,11 @@ function save(then, sure){
   if(!copy.shifts.length && changeList().length && !confirm(`${copy.month} would have no shifts at all. Save it empty?`)) return;
   const listed=new Set((known('roster')||{value:[]}).value), people=[...new Set(copy.shifts.map(e=>e.name))].filter(x=>ui.fine.includes(x) && !listed.has(x)); // the Starters tab gets these, so the next upload knows them
   ui.save='saving'; draw();
-  saveMonth(people).then(()=>{ Object.assign(ui,{save:'saved', savedAt:Date.now(), savedMonth:copy.month}); draw(); if(then) then(); }, e=>{ ui.save=codeOf(e.code); ui.why=e.message; draw(); });
+  saveMonth(people).then(()=>{ Object.assign(ui,{save:'saved', savedAt:Date.now(), savedMonth:copy.month}); draw(); if(then) then(); }, e=>{ Object.assign(ui,{save:codeOf(e.code), why:e.message, savedMonth:copy.month}); draw(); });
+}
+function saveDays(then){
+  ui.off.save='saving'; draw();
+  saveOff().then(()=>{ Object.assign(ui.off,{save:'saved', at:Date.now()}); draw(); if(then) then(); }, e=>{ Object.assign(ui.off,{save:codeOf(e.code), why:e.message}); draw(); });
 }
 const CODES=['NOT_SENT','BUSY','CHANGED','INVALID','PARTIAL','NO_BACKUP'], codeOf=c=>CODES.includes(c)?c:'UNSURE';
 function askClashes(){
@@ -173,8 +172,17 @@ const ACT={
   today:()=>toMonth(now().year,now().month),
   retry:()=>read(),
   notListed:()=>{ remember(); go('schedule'); },
-  notMe:()=>{ ui.who=''; go('my',true); },
-  signOut:()=>leaving(()=>{ closeMonth(); localStorage.removeItem(ME); sessionStorage.removeItem(ME); location.reload(); }),
+  notMe:()=>leavingOff(()=>{ ui.who=''; go(ui.tab,true); }),
+  signOut:()=>leavingOff(()=>leaving(()=>{ closeMonth(); localStorage.removeItem(ME); sessionStorage.removeItem(ME); location.reload(); })),
+  day:d=>{ switchDay(Number(d.year),d.month,d.name,Number(d.day)); if(ui.off.save!=='saving') ui.off.save=''; draw(); },
+  moreMonths:()=>{ ui.months+=6; draw(); },
+  offSort:d=>{ const s=ui.offSort; ui.offSort={by:d.by, down:s.by===d.by?!s.down:d.by!=='name'}; draw(); },
+  offSave:()=>saveDays(),
+  offSaveGo:()=>{ ask.close(); saveDays(after); },
+  offThrow:()=>{ ask.close(); discardOff(); ui.off.save=''; after(); },
+  offClose:()=>{ ui.off.save=''; draw(); },
+  offDiscard:()=>{ const n=offCount(); open(`<h2>Discard ${n===1?'this day':'these '+n+' days'}?</h2><p>Days off go back to what was saved before.</p><button class="btn" data-act="offDiscardAll">Discard ${n===1?'it':'them'}</button><button class="btn plain" data-act="closeAsk">Keep ${n===1?'it':'them'}</button>`); },
+  offDiscardAll:()=>{ discardOff(); ui.off.save=''; ask.close(); },
   sort:d=>{ ui.sort={by:d.by, down:ui.sort.by===d.by?!ui.sort.down:d.by!=='name'}; draw(); },
   fix:d=>{ fixing={day:Number(d.day), course:d.course, slot:d.slot}; open(fixForm(fixing)); fixRows(); $('fix-who').focus(); },
   notes:()=>open(notesList()),
@@ -213,6 +221,7 @@ const CHANGE={
   'fix-time':()=>{ fixRows(); if(picked('fix-time','fix-another')) $('from').focus(); },
   from:()=>moveEnd(),
   'note-day':v=>{ open(noteForm(Number(v))); $('note-text').focus(); },
+  'off-who':v=>{ ui.offWho=v; draw(); },
   'show-pw':()=>{ $('pw').type=$('show-pw').checked?'text':'password'; }
 };
 const SUBMIT={
@@ -221,7 +230,7 @@ const SUBMIT={
     if(!role){ $('login-error').textContent='That password didn’t work. Check capital letters.'; return; }
     $('pw').value=''; ui.role=role; ui.who=''; if(role==='admin') remember(); start(role);
   },
-  'who-form':()=>{ ui.who=$('my-name').value; remember(); go('my',true); },
+  'who-form':()=>{ ui.who=$('my-name').value; remember(); go(ui.tab==='off'?'off':'my',true); read(); },
   'fix-form':fixDone,
   'note-form':()=>{
     const text=tidy($('note-text').value); if(needsWord(text)){ $('note-say').textContent='Add a word, such as Opens 9:00.'; $('note-text').focus(); return; }
