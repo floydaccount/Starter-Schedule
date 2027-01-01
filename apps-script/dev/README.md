@@ -33,7 +33,7 @@ It may only open that Sheet, so it cannot reach the real schedule.
 
 The tests replace what is in the test Sheet, so don't run them while someone is trying the page against it.
 
-The test passwords are in `config.json`: `testPassword` for uploads, and one each for starters and the scheduler.
+The test passwords are in `config.json`: `testPassword` for uploads and Tools, and one each for starters and the scheduler.
 They are not the real ones.
 The project's IDs are in `.test-project.json`, which Git ignores.
 

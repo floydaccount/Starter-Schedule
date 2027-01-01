@@ -659,8 +659,9 @@ googleTest('signing in: keys, roles and the switch', async () => {
 
   // Two people signing in first at the same moment must end up with the same secret.
   const [starter, scheduler] = await Promise.all([enter(PASSWORDS.starter), enter(' ' + PASSWORDS.scheduler + ' ')]);
-  assert.deepEqual([starter.status, starter.role, scheduler.status, scheduler.role], ['success', 'starter', 'success', 'scheduler']);
-  for (const password of ['', undefined, PASSWORD, PASSWORDS.starter.toUpperCase()]) assert.equal((await enter(password)).code, 'BAD_PASSWORD');
+  const tools = await enter(PASSWORD);
+  assert.deepEqual([starter, scheduler, tools].map(r => [r.status, r.role]), [['success', 'starter'], ['success', 'scheduler'], ['success', 'tools']]);
+  for (const password of ['', undefined, PASSWORDS.starter.toUpperCase()]) assert.equal((await enter(password)).code, 'BAD_PASSWORD');
   assert.equal(JSON.parse(await get({action: 'signIn', password: PASSWORDS.starter})).message, 'Unknown action');
 
   // While the switch is off, everything works as before, with any key or none, and a POST answers like a GET.
@@ -671,6 +672,19 @@ googleTest('signing in: keys, roles and the switch', async () => {
   assert.deepEqual(await posted(undefined), open);
   assert.deepEqual(await posted('not a key'), open);
 
+  // Uploads and names take the tools key or the password, whether the switch is on or off.
+  const {password, ...preview} = upload('previewUpload', file({})), old = {};
+  for (const role of ['scheduler', 'tools']) old[role] = await hook('makeKey', {role, expires: Date.now() - 1000});
+  const checkTools = async () => {
+    const all = (bodies, expected) => Promise.all(bodies.map(async body => assert.equal(await code(body), expected)));
+    await all([{...preview, key: tools.key}, {action: 'reviewNames', key: tools.key}, {...preview, key: tools.key, password: 'wrong'}, {...preview, password}, {...preview, password, key: starter.key}], 'success');
+    await all([starter, scheduler].map(({key}) => ({...preview, key})), 'NOT_ALLOWED');
+    // More of these than wrong passwords are allowed, and the password still works after them.
+    await all([old.tools, old.tools, old.tools, '', null, 'not a key'].map(key => ({...preview, key})), 'SIGN_IN');
+    assert.equal(await code({...preview, password}), 'success');
+  };
+  await checkTools();
+
   await set('REQUIRE_SIGN_IN', 'yes');
   const before = await contents();
   const writes = [saveEdit(MARCH, EDIT), undoEdit(EDIT)];
@@ -678,8 +692,7 @@ googleTest('signing in: keys, roles and the switch', async () => {
   const dayOff = {action: 'saveDaysOff', changes: [{year: 2027, month: 'March', name: 'Ann A', add: [9], remove: []}]};
   const signedOut = async body => assert.equal(await code(body), 'SIGN_IN', JSON.stringify(body));
   const [role, expires, sign] = starter.key.split('.');
-  const old = await hook('makeKey', {role: 'scheduler', expires: Date.now() - 1000});
-  const made = ['scheduler.' + expires + '.' + sign, role + '.' + (Number(expires) + 1) + '.' + sign, role + '.' + expires + '.', 'constructor.' + expires + '.' + sign, old, 5, {}];
+  const made = ['scheduler.' + expires + '.' + sign, role + '.' + (Number(expires) + 1) + '.' + sign, role + '.' + expires + '.', 'constructor.' + expires + '.' + sign, old.scheduler, 5, {}];
   await Promise.all([...reads, ...writes, ...oldPage, dayOff].map(signedOut));
   // Only the page from before signing in saves these ways, so no key helps.
   for (const {key} of [starter, scheduler]) await Promise.all(oldPage.map(body => signedOut({...body, key})));
@@ -691,20 +704,20 @@ googleTest('signing in: keys, roles and the switch', async () => {
   assert.deepEqual(await posted(starter.key), open);
   assert.deepEqual(await posted(scheduler.key), open);
   assert.equal(await code({...dayOff, key: starter.key}), 'success');
-  for (const [body, month] of [[writes[0], EDIT], [writes[1], MARCH]]) {
-    assert.equal(await code({...body, key: scheduler.key}), 'success', body.action);
+  for (const [body, month, {key}] of [[writes[0], EDIT, scheduler], [writes[1], MARCH, tools]]) {
+    assert.equal(await code({...body, key}), 'success', body.action);
     assert.deepEqual(sorted(await readMonth('March', 2027, scheduler.key)), sorted(month));
   }
-  // Uploads keep their own password, and a key is no use there.
-  assert.equal(await code(upload('previewUpload', file({}))), 'success');
-  assert.equal(await code({...upload('previewUpload', file({})), password: undefined, key: scheduler.key}), 'BAD_PASSWORD');
+  await checkTools();
 
   // Keys last 60 days and 12 hours, and end with the password they were made with.
   const hours = key => Math.round((Number(key.split('.')[1]) - Date.now()) / 36e5);
-  assert.deepEqual([hours(starter.key), hours(scheduler.key)], [60 * 24, 12]);
+  assert.deepEqual([starter, scheduler, tools].map(r => hours(r.key)), [60 * 24, 12, 12]);
   await set('STARTER_PASSWORD', 'a new one');
   await signedOut({...reads[0], key: starter.key});
   assert.equal(await code({...reads[0], key: scheduler.key}), 'success');
+  await set('SCHEDULER_PASSWORD', 'a new one');
+  assert.equal((await enter('a new one')).role, 'scheduler', 'of two roles with the same password, the higher one');
 
   // Too many wrong passwords stop signing in for a while, but not uploads.
   await hook('setTries', {counter: 'wrongSignIns', count: 19});

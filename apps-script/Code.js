@@ -40,8 +40,11 @@ function jsonBody(e) {
 function handlePost(body) {
   if (body.action === 'signIn') return answer(function() { return signIn(body); });
   if (has(PASSWORD_ACTIONS, body.action)) {
-    return answer(function() {
-      checkPassword(body.password);
+    // The page sends a key. The page before signing in sends the password itself. A key that ran out must not
+    // count as a wrong password, because too many of those stop uploads for everyone.
+    var byKey = roleOf(body.key) === 'tools' || (body.key !== undefined && body.password === undefined);
+    return (byKey && keyRefusal(body.action, body.key)) || answer(function() {
+      if (!byKey) checkPassword(body.password);
       return PASSWORD_ACTIONS[body.action](body);
     });
   }

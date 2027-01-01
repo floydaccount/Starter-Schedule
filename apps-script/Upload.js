@@ -34,7 +34,7 @@ var SEED_NICKNAMES = {
 
 // ---------- Requests ----------
 
-// What a request with the password can ask for
+// What a request with the upload password, or a key it gave, can ask for
 var PASSWORD_ACTIONS = {
   previewUpload: function(request) { return previewUpload(request); },
   publishUpload: function(request) { return publishUpload(request); },

@@ -376,15 +376,18 @@ test('who may ask for what, once signing in is required', () => {
   own.out = JSON.stringify;
   const anyone = ['getSchedule', 'getYear', 'getCourseNotes', 'getRequests', 'getRoster', 'saveDaysOff'];
   const scheduler = ['saveMonth', 'undoMonth', 'something new', undefined];
+  const tools = ['previewUpload', 'publishUpload', 'undoUpload', 'reviewNames', 'previewNames', 'saveNames', 'undoNames'];
   const oldPage = ['submitRequest', 'clearMonth', 'appendEntries', 'saveCourseNote'];
   for (const off of [undefined, '', 'no']) {
     own.SETTINGS = {REQUIRE_SIGN_IN: off};
     for (const action of [...anyone, ...scheduler, ...oldPage]) assert.equal(code(action), null);
   }
   own.SETTINGS = {REQUIRE_SIGN_IN: ' Yes '};
-  for (const action of anyone) assert.deepEqual([code(action), code(action, 'starter'), code(action, 'scheduler')], ['SIGN_IN', null, null], action);
-  for (const action of scheduler) assert.deepEqual([code(action), code(action, 'starter'), code(action, 'scheduler')], ['SIGN_IN', 'NOT_ALLOWED', null], action);
-  for (const action of oldPage) assert.deepEqual([code(action), code(action, 'starter'), code(action, 'scheduler')], ['SIGN_IN', 'SIGN_IN', 'SIGN_IN'], action);
+  const each = (actions, expected) => { for (const action of actions) assert.deepEqual([undefined, 'starter', 'scheduler', 'tools'].map(key => code(action, key)), expected, action); };
+  each(anyone, ['SIGN_IN', null, null, null]);
+  each(scheduler, ['SIGN_IN', 'NOT_ALLOWED', null, null]);
+  each(tools, ['SIGN_IN', 'NOT_ALLOWED', 'NOT_ALLOWED', null]);
+  each(oldPage, ['SIGN_IN', 'SIGN_IN', 'SIGN_IN', 'SIGN_IN']);
 });
 
 test('a JSON request reaches the older code as text', () => {
