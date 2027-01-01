@@ -29,6 +29,7 @@ function scheduleBar(){
   if(!say) return null;
   const undoing=ui.save.startsWith('undo '), failed=/^(undo )?[A-Z]/.test(ui.save), good=/saved$/.test(ui.save);
   return {say, look:good?'good':failed?'bad':'', buttons:/saving$/.test(ui.save)?''
+    :ui.save==='undo saved' && n?link('discard',throwAway)+btn('save','Save')
     :good || undoing?(canUndo()?good?link('undoSave','Undo'):btn('undoNow','Try again'):'')+link('closeBar','Close')
     :ui.save==='CHANGED'?link('discard',throwAway)+btn('moveToNew','Put my changes on the new '+esc(m))
     :link('seeChanges','See<span class="only-wide"> changes</span>')+(canUndo() && /PARTIAL|UNSURE/.test(ui.save)?link('undoNow','Undo'):link('discard',throwAway))+btn('save',failed?'Try again':'Save')};

@@ -2,7 +2,7 @@
 import { dateOf, dayOf, daysIn, known } from './data.js';
 import { copy, isOpen } from './edit.js';
 import { esc } from './escape.js';
-import { DAYS, OLD, crew, hasRoom, hours, hoursMap, isNow, isPhone, lately, monthShifts, names, needing, noteLines, nothing, notesOf, ui } from './ui.js';
+import { DAYS, OLD, crew, hasRoom, hours, hoursMap, isNow, isPhone, lately, monthShifts, names, needing, noteLines, nothing, notesOf, ui, unread, waiting } from './ui.js';
 import { listButtons, outButtons } from './view-lists.js';
 import { daySheet, sheet } from './view-sheet.js';
 
@@ -20,7 +20,7 @@ function page(edit){
   const ticks=`<div id="show-list">${every}${wide?lists.map(l=>l.map(pick).join('')).join(`<p>${OLD}</p>`):works.map(n=>tick(n)).join('')+(others.length?`<p>No hours</p>${others.map(n=>tick(n,true)).join('')}`:'')}</div>`;
   const need=needs.length?`<button class="btn plain need" data-act="nextOpen"${isOpen(year,month) && !copy.saving?'':' disabled'}>${needs.length===1?'1 day needs':needs.length+' days need'} someone</button>`:'';
   const lines=(wide?'':key)+(edit?`<p class="how">Press a box and choose a name${wide?', or type its first letters':''}.</p>`:'');
-  const out=outButtons(works.length>0), main=!edit?calendar(ui.show):wide?sheet(ui.show):isOpen(year,month) || works.length?heads+daySheet(ui.show):nothing('Nothing in '+month+' '+year+' yet.');
+  const out=outButtons(works.length>0), main=!edit?calendar(ui.show):unread(year) && !isOpen(year,month)?waiting('the schedule'):wide?sheet(ui.show):heads+daySheet(ui.show);
   if(hasRoom()) return `<div class="page beside"><aside class="side" aria-label="Who to show"><div class="lists">${listButtons()}${out}${need}</div>${ticks}${lines}</aside><div class="the-month">${main}</div></div>`;
   const chosen=!ui.show.length?'Everyone':ui.show.length<3?ui.show.join(', '):ui.show.length+' people';
   return `<div class="page"><div class="bar"><details id="show"${ui.picking?' open':''}><summary id="show-summary" aria-label="Show ${esc(chosen)}"><span>${esc(chosen)}</span></summary>${ticks}</details>${listButtons()}${isPhone()?'':out}</div><div class="under">`

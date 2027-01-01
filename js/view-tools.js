@@ -1,9 +1,9 @@
 // Tools, for the scheduler: what to do on the left with the upload password, and the result beside it. This draws Upload.
 // The month in the file is shown like Edit Schedule, a row for each day as in the workbook. Dashed is what isn't on the website yet.
-import { COURSES, SLOTS, dayOf, inOrder, known } from './data.js';
+import { COURSES, dayOf, inOrder, known } from './data.js';
 import { esc } from './escape.js';
 import { tool } from './tools.js';
-import { OLD, closedOn, crew, dayNotes, isPhone, lately, notesOf, notesOn, yearShifts } from './ui.js';
+import { OLD, crew, dayNotes, isPhone, lately, notesOn, yearShifts } from './ui.js';
 import { questions, title, up } from './upload.js';
 import { namesMain, namesSide } from './view-names.js';
 import { COLUMNS } from './view-sheet.js';

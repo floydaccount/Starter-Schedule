@@ -1,12 +1,12 @@
 // Course notes and shift list: a month or the whole year as a list, for the page's <dialog>, for paper and for Excel.
-import { COURSES, MONTHS, SLOTS, dateOf, dayOf, daysIn, inOrder, shiftHours } from './data.js';
+import { COURSES, MONTHS, SLOTS, dateOf, dayOf, daysIn, inOrder, known, shiftHours } from './data.js';
 import { copy, isOpen } from './edit.js';
 import { esc } from './escape.js';
-import { DAYS, dayNotes, hours, hoursMap, isPhone, monthShifts, names, notesOf, ui, yearShifts } from './ui.js';
+import { DAYS, dayNotes, hours, hoursMap, isPhone, monthShifts, names, notesOf, ui, unread, waiting, yearShifts } from './ui.js';
 
 // What the list shows. who: '' for everyone, '*' for the people ticked in Show, or a name. year: the whole year. course: '' for both
 export const listed={what:'', who:'', year:false, course:''};
-export const listButtons=()=>'<button class="btn plain" data-act="notes">Course notes</button><button class="btn plain" data-act="shifts">Shift list</button>';
+export function listButtons(){ const off=unread(ui.year)?' disabled':''; return `<button class="btn plain" data-act="notes"${off}>Course notes</button><button class="btn plain" data-act="shifts"${off}>Shift list</button>`; }
 export const outButtons=ready=>`<button class="btn plain" data-act="print"${ready?'':' disabled'}>Print</button><button class="btn plain" data-act="download" title="Download an Excel file"${ready?'':' disabled'}>Download</button>`;
 export function startList(what){ const n=ui.tab==='my'?[ui.who]:ui.show; Object.assign(listed,{what, who:!n.length?'':n.length>1?'*':n[0], year:false, course:''}); }
 
@@ -54,6 +54,7 @@ function totals(all){ // hours of the people asked for, or of everyone together
   return n?`<p class="totals">${by.length>1?by.map(x=>`<b>${esc(x[0])}</b> ${time(x[1])}`).join(', '):`<b>Total</b> ${time(all)}`}</p>`:'';
 }
 export function listBody(paper){
+  if(listed.what==='notes' && !known('notes|'+ui.year)) return waiting('the course notes');
   if(listed.what==='notes') return listNotes().length?notesTable():`<p class="empty">No course notes in ${listed.year?ui.year:esc(ui.month)}.</p>`;
   const all=listShifts(); if(!all.length) return `<p class="empty">No shifts in ${listed.year?ui.year:esc(ui.month)}.</p>`;
   return (people().length!==1 && (paper || !isPhone())?dayTable(all):shiftTable(all))+totals(all);

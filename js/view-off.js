@@ -1,14 +1,14 @@
 // Days Off. A starter gets the coming months under each other and presses the days they can't work. The scheduler sees everyone in one month:
 // a grid on a computer, a list of the days on a phone, and can mark days for someone who calls.
-import { MONTHS, dateOf, dayOf, daysIn, isReading, known } from './data.js';
+import { MONTHS, dateOf, dayOf, daysIn, known } from './data.js';
 import { esc } from './escape.js';
 import { isMarked, isOff, offCount } from './off.js';
 import { outButtons } from './view-lists.js';
-import { DAYS, OLD, hours, hoursMap, isNow, isPhone, lately, monthShifts, names, now, short, ui, yearShifts } from './ui.js';
+import { DAYS, OLD, hours, hoursMap, isNow, isPhone, lately, monthShifts, names, now, short, ui, unread, waiting, yearShifts } from './ui.js';
 
 const SHOWN=6, back=(y,m,d)=>{ const t=now(); return dateOf(y,m,d)<=dateOf(t.year,t.month,t.day); }; // a day off is asked for before the day itself
-const unread=y=>!known('requests|'+y), waiting=()=>`<p class="empty">${ui.offline?'':'Getting the days off…'}</p>`;
-export const daysOffCount=(y,m,n)=>Array.from({length:daysIn(y,m)},(_,i)=>i+1).filter(d=>isOff(y,m,n,d)).length;
+const unasked=y=>!known('requests|'+y);
+const daysOffCount=(y,m,n)=>Array.from({length:daysIn(y,m)},(_,i)=>i+1).filter(d=>isOff(y,m,n,d)).length;
 const many=n=>n+(n===1?' day':' days');
 
 // The months someone can still ask for: this one while there are days left in it, and the ones after it
@@ -20,7 +20,7 @@ export const moreMonths=()=>comingMonths(ui.months+SHOWN).length>comingMonths(ui
 
 // One month to press days in. "all" also opens the days that have been, for the scheduler
 function askMonth(year, month, name, all){
-  const first=dateOf(year,month,1).getDay(), mine=yearShifts(year).filter(e=>e.name===name && e.month===month), posted=yearShifts(year).some(e=>e.month===month), n=daysOffCount(year,month,name), ready=!unread(year);
+  const first=dateOf(year,month,1).getDay(), mine=yearShifts(year).filter(e=>e.name===name && e.month===month), posted=yearShifts(year).some(e=>e.month===month), n=daysOffCount(year,month,name), ready=!unasked(year);
   let h=`<section class="ask-month"><h2>${month} ${year}${n?`<small>${many(n)} off</small>`:''}</h2><div class="mini">${DAYS.map(d=>`<b aria-hidden="true">${d.slice(0,3)}</b>`).join('')}${'<span></span>'.repeat(first)}`;
   for(let d=1;d<=daysIn(year,month);d++){
     const off=isOff(year,month,name,d), e=mine.find(x=>dayOf(x)===d), gone=!all && back(year,month,d);
@@ -32,7 +32,7 @@ const marks=(own,extra)=>`<p class="marks"><i class="is-off">Off</i> asked off <
 
 export function askOff(){
   const list=comingMonths(ui.months);
-  return `<div class="page ask-off"><div class="ask-head"><h1>Which days can’t you work?</h1><p>Press each day, then Save.</p>${marks('you work')}</div>${unread(list[0].year)?waiting():''}<div class="ask-months">${list.map(x=>askMonth(x.year,x.month,ui.who)).join('')}</div>`
+  return `<div class="page ask-off"><div class="ask-head"><h1>Which days can’t you work?</h1><p>Press each day, then Save.</p>${marks('you work')}</div>${unasked(list[0].year)?waiting(ui.offline?'your days off':'the days off'):''}<div class="ask-months">${list.map(x=>askMonth(x.year,x.month,ui.who)).join('')}</div>`
     +`<p class="foot">${moreMonths()?'<button class="btn plain" data-act="moreMonths">Later months</button>':''}<button class="link" data-act="notMe">Not ${esc(ui.who)}?</button></p></div>`;
 }
 
@@ -44,7 +44,7 @@ function people(year, month){
 }
 export function whoIsOff(){
   const {year,month}=ui;
-  if(unread(year) || !known('year|'+year)) return `<div class="page">${waiting()}</div>`;
+  if(unasked(year) || unread(year)) return `<div class="page">${waiting('the days off')}</div>`;
   const [near,old]=people(year,month);
   if(!isPhone()) return grid(year,month,near,old);
   const option=n=>{ const c=daysOffCount(year,month,n); return `<option value="${esc(n)}"${n===ui.offWho?' selected':''}>${esc(n)}${c?', '+many(c):''}</option>`; };

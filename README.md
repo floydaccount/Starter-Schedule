@@ -4,20 +4,32 @@ The schedule website for golf course starters on the Links and Harbor courses.
 
 **Site:** https://floydaccount.github.io/Starter-Schedule/
 
-Starters use it to see who is working and to request days off. The scheduler uses it to upload each month's schedule, assign shifts, and see hours and requests.
+Starters use it to see when they work and to ask for days off. The scheduler uses it to make each month's schedule, either on the page or from the Excel workbook, and to see hours and days off.
 
-## Uploading a new month
+It works the same on a phone and a computer. There are two passwords: one for starters, who then choose their name once, and one for the scheduler.
+
+## Making or changing a month
+
+1. Sign in with the schedule password, choose the month at the top and open **Edit Schedule**.
+2. Press a box and choose a name. On a computer you can also type: the first letters of a name, then Enter. The arrow keys move between boxes, and Ctrl+Z takes back the last change.
+   - People who are free come first. Below them are those who asked for the day off or already work that day, and in gray those with no shifts in the last 30 days.
+   - **Other hours** is for a shift at an unusual time, and **Add someone new** is for a name that isn't in the list yet.
+   - Course notes are typed at the end of the row. On a phone, press **Note** under the day.
+3. Press **Save**. Nobody sees a change before that. **See changes** lists what isn't saved yet, and **Discard changes** drops it.
+
+After a save, **Undo** brings back the month from before.
+
+## Uploading a month from Excel
 
 You need the Excel workbook you already keep, with one tab per month. There is nothing to convert.
 
-1. Sign in with the schedule password and open the **Scheduler** tab.
-2. Press **Upload Schedule**, type the upload password and choose the workbook.
-3. Look over the preview. It opens on the newest month in the file.
-   - **Who is ...?** appears for a name the site has not seen. Pick the starter, or say they are new. The site remembers your answer.
-   - **Problems** must be fixed in the workbook before you can publish. Then choose the file again.
-   - **What will change** compares the file with what is on the site now.
-   - **Please check** lists anything the site had to fill in, such as a missing shift time.
-4. Press **Publish**. If something is wrong, press **Undo** to bring back the version from before.
+1. Sign in with the schedule password and open **Tools**, then **Upload a month**.
+2. Type the upload password and choose the workbook. It opens on the newest month in the file.
+3. Look over the month. Anything with a dashed line around it is different from the website.
+   - **Who is ...?** appears for a name the website doesn't know. Choose the starter, or say it's someone new. The website remembers your answer.
+   - **Fix in Excel first** lists mistakes that have to be fixed in the workbook. Save it, then choose it again.
+   - **Please check** lists anything the website had to fill in, such as a missing shift time.
+4. Press **Publish**. If something is wrong, **Undo** brings back the version from before.
 
 ### How the workbook is read
 
@@ -29,13 +41,25 @@ You need the Excel workbook you already keep, with one tab per month. There is n
 
 ## Cleaning up names
 
-Use this when the same person is in the schedule under two spellings.
+Use this when someone is in the schedule under two names.
 
-1. In the **Scheduler** tab, press **Clean Up Names** and type the upload password.
-2. For each pair the site suggests, say whether they are the same person or different people. Skip any you aren't sure of. **All names** is for correcting any other spelling.
-3. Press **See What Will Change**, then **Save**. Every month changes, and the next Excel upload uses the new names too.
+1. Open **Tools**, then **Clean up names**, and type the upload password.
+2. For each pair under **Likely the same person**, choose whether they are. Leave any you aren't sure of. **All names** is for correcting any other spelling.
+3. Press **See what will change**, then **Save**. Every month changes, and the next Excel upload uses the new names too.
 
-**Undo** puts back the last change. **Things to check** lists possible mistakes in the schedule, such as someone on both courses on one day.
+**Undo it** puts back the last change. **Things to check** lists possible mistakes in the schedule, such as someone on both courses on one day.
+
+## Days off
+
+Starters press the days they can't work in **Days Off**, then **Save**. The scheduler sees everyone's days there and can also mark them for somebody. In **Edit Schedule**, they are beside each day.
+
+## Printing and downloading
+
+**Print** prints the screen you are on. On **Schedule** that is a calendar for the wall, and on **Edit Schedule** a list with a row for each day.
+
+**Download** makes an Excel file of it. A downloaded month is laid out like the workbook, so it can be changed in Excel and uploaded again.
+
+On a phone, both are at the bottom of the page.
 
 ## How it works
 
@@ -53,7 +77,7 @@ flowchart LR
 | Folder or file | What it is |
 |---|---|
 | `index.html` | The page layout |
-| `css/`, `js/` | Styles and code. `js/main.js` starts everything; `js/config.js` holds the Apps Script address |
+| `css/`, `js/` | Styles and code. `js/main.js` starts everything, each `js/view-….js` draws a screen, and `js/config.js` holds the Apps Script address |
 | `tests/` | Quick checks on the website's files |
 | `apps-script/` | The Google Apps Script code |
 | `apps-script/dev/` | Tests for the script, and how to run them on a separate Google test project |

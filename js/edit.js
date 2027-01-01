@@ -127,4 +127,3 @@ export function undoSave(){
      everyoneSees(s.year, s.month, s.before);
   }, function(e){ copy.saving=false; if(e.code==='CHANGED' || e.code==='NO_BACKUP') saved=null; throw e; });
 }
-export function monthAfter(year, month, by){ var i=year*12+MONTHS.indexOf(month)+by; return {year:Math.floor(i/12), month:MONTHS[((i%12)+12)%12]}; }

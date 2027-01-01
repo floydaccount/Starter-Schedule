@@ -19,7 +19,7 @@ export function known(key){
 }
 
 export function isReading(key){ return !!reading[key]; }
-export function isFresh(key){ return !!known(key) && Date.now()-known(key).at<FRESH; }
+function isFresh(key){ return !!known(key) && Date.now()-known(key).at<FRESH; }
 
 // Reads from the website, unless that was done within the last minute
 export function fetchNow(key, force){
@@ -73,12 +73,6 @@ export function sameRequestsCopy(year, month, name, days){ // and for the days o
 
 // ---- small helpers ----
 export function dayOf(e){ return parseInt(String(e.date).split(' ')[1],10); }
-export function byDay(entries, month){
-  var days={};
-  entries.forEach(function(e){ if(e.month===undefined || e.month===month) (days[dayOf(e)]=days[dayOf(e)] || []).push(e); });
-  for(var d in days) days[d].sort(inOrder);
-  return days;
-}
 export function inOrder(a,b){ return COURSES.indexOf(a.course)-COURSES.indexOf(b.course) || SLOTS.indexOf(a.slot)-SLOTS.indexOf(b.slot); }
 export function dateOf(year, month, day){ return new Date(year, MONTHS.indexOf(month), day); }
 export function daysIn(year, month){ return new Date(year, MONTHS.indexOf(month)+1, 0).getDate(); }

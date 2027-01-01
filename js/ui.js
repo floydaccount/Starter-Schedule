@@ -1,5 +1,5 @@
 // What every screen shares: where the person is, the shifts to show, and the short pieces of text.
-import { COURSES, MONTHS, SLOTS, dateOf, dayOf, daysIn, inOrder, isReading, known, shiftHours } from './data.js';
+import { COURSES, MONTHS, SLOTS, dateOf, dayOf, daysIn, inOrder, known, shiftHours } from './data.js';
 import { copy, isOpen } from './edit.js';
 import { esc } from './escape.js';
 
@@ -133,5 +133,7 @@ export function crew(list, y, m, d, o){
   }).join('')+'</div>').join('')+'</div>';
 }
 
-// What to say when there is nothing to show yet
-export function nothing(text){ return `<p class="empty">${ui.offline && !known('year|'+ui.year)?'':isReading('year|'+ui.year) && !known('year|'+ui.year)?'Getting the schedule…':esc(text)}</p>`; }
+// Instead of a screen while nothing of it is known, or "text" when there really is nothing. An empty month is never shown before it was read
+export const unread=y=>!known('year|'+y);
+export const waiting=what=>`<p class="empty">${ui.offline?what[0].toUpperCase()+what.slice(1)+' can’t be shown without a connection.':'Getting '+what+'…'}</p>`;
+export const nothing=text=>unread(ui.year)?waiting('the schedule'):`<p class="empty">${esc(text)}</p>`;
