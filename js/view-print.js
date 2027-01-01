@@ -38,7 +38,7 @@ function offTable(){ // who asked off, and who works
   return `<table class="rows grid"><thead><tr><th>Starter</th>${days.map(d=>`<th>${DAYS[dateOf(year,month,d).getDay()].slice(0,2)}<br>${d}</th>`).join('')}<th>Hours</th></tr></thead><tbody>${list.map(n=>`<tr><th>${esc(n)}</th>${days.map(d=>{ const e=all.find(x=>x.name===n && dayOf(x)===d); return isOff(year,month,n,d)?`<td class="is-off">Off${e?'<br>'+esc(e.shift||'?'):''}</td>`:`<td class="${e?e.course.toLowerCase():''}">${e?esc(e.shift||'?'):''}</td>`; }).join('')}<td>${hours((map[n]||{})[month])}</td></tr>`).join('')}</tbody></table>`;
 }
 
-export const hasPaper=()=>ui.tab==='hours' || (ui.tab==='off' && ui.role==='admin') || (['my','schedule','edit'].includes(ui.tab) && monthShifts(ui.year,ui.month,ui.tab==='edit').length>0);
+export const hasPaper=()=>ui.tab==='hours' || (ui.tab==='off' && ui.role==='admin') || (['my','schedule','edit'].includes(ui.tab) && (ui.tab!=='my' || !!ui.who) && monthShifts(ui.year,ui.month,ui.tab==='edit').length>0);
 // {title, wide, html} for the screen someone is on, or null where the page prints as it is
 export function paper(list){
   const {tab,year,month}=ui, who=tab==='my'?[ui.who]:ui.show; if(!known('year|'+year) || !(list || hasPaper())) return null;

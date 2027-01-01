@@ -7,6 +7,7 @@ import { discardOff, offCount, saveOff, switchDay } from './off.js';
 import { download, hoursFile, monthFile, notesFile, shiftsFile } from './downloads.js';
 import { changeNote, forgetUndo, startTyping } from './sheet-typing.js';
 import { alike, needsWord, tidy } from './typing-rules.js';
+import { checkPassword, forget, remember, remembered } from './sign-in.js';
 import { tool } from './tools.js';
 import { FIRST_YEAR, clock, isNow, isPhone, monthList, names, needing, now, short, ui } from './ui.js';
 import { changesForm, chosenHours, fixForm, hoursForm, moveEnd, nearForm, newForm, noteForm, othersThatDay } from './view-fix.js';
@@ -22,7 +23,7 @@ import { hasPaper, paper, paperPage } from './view-print.js';
 import { aim, boxId, doubts, inBox } from './view-sheet.js';
 import { tools } from './view-tools.js';
 
-const $=id=>document.getElementById(id), PASSWORDS={wilddunes:'starter', schedule:'admin'}, ME='starter-schedule|me', ask=$('ask');
+const $=id=>document.getElementById(id), ask=$('ask');
 // What only one login has comes first, so Schedule, Days Off and Hours are in the same place for everyone
 const BOTH={schedule:'Schedule', off:'Days Off', hours:'Hours'}, TABS={starter:{my:'My Shifts', ...BOTH}, admin:{tools:'Tools', edit:'Edit Schedule', ...BOTH}};
 
@@ -188,9 +189,9 @@ const ACT={
   later:()=>step(1),
   today:()=>toMonth(now().year,now().month),
   retry:()=>read(),
-  notListed:()=>{ remember(); go('schedule'); },
+  notListed:()=>{ remember(ui.role,''); go('schedule'); },
   notMe:()=>leavingOff(()=>{ ui.who=''; go(ui.tab,true); }),
-  signOut:()=>leavingOff(()=>leaving(()=>{ closeMonth(); localStorage.removeItem(ME); sessionStorage.removeItem(ME); location.reload(); })),
+  signOut:()=>leavingOff(()=>leaving(()=>{ closeMonth(); forget(); location.reload(); })),
   day:d=>{ switchDay(Number(d.year),d.month,d.name,Number(d.day)); if(ui.off.save!=='saving') ui.off.save=''; draw(); },
   moreMonths:()=>{ ui.months+=6; draw(); },
   offSort:d=>{ const s=ui.offSort; ui.offSort={by:d.by, down:s.by===d.by?!s.down:d.by!=='name'}; draw(); },
@@ -280,11 +281,14 @@ const SUBMIT={
   'tool-form':()=>{ if(tool.which==='names') showNames(); else if(!up.preview && up.file) preview(); else if(!up.file) $('tool-file').focus(); },
   'spell-form':()=>{ const to=tidy($('spell-name').value); if(!to){ $('spell-say').textContent='Type the name first.'; return; } rename($('spell-form').dataset.from,to); ask.close(); },
   login:()=>{
-    const role=PASSWORDS[$('pw').value];
-    if(!role){ $('login-error').textContent='That password didn’t work. Check capital letters.'; return; }
-    $('pw').value=''; ui.role=role; ui.who=''; if(role==='admin') remember(); start(role);
+    const say=text=>{ $('login-error').textContent=text; }, go=$('login-go'); if(!$('pw').value.trim()){ say('Type the password first.'); $('pw').focus(); return; }
+    say(''); go.disabled=true;
+    checkPassword($('pw').value).then(role=>{
+      if(!role){ say('That password didn’t work. Check capital letters, or ask the scheduler for it.'); $('pw').select(); return; }
+      $('pw').value=''; if(role==='admin') remember(role); start(role);
+    }, ()=>say('No connection. Try again.')).finally(()=>{ go.disabled=false; });
   },
-  'who-form':()=>{ ui.who=$('my-name').value; remember(); go(ui.tab==='off'?'off':'my',true); read(); },
+  'who-form':()=>{ ui.who=$('my-name').value; remember(ui.role,ui.who); go(ui.tab==='off'?'off':'my',true); read(); },
   'fix-form':fixDone,
   'note-form':()=>{
     const text=tidy($('note-text').value); if(needsWord(text)){ $('note-say').textContent='Add a word, such as Opens 9:00.'; $('note-text').focus(); return; }
@@ -320,14 +324,10 @@ document.addEventListener('visibilitychange',()=>{ if(!document.hidden && ui.rol
 tool.draw=draw;
 
 // ---- opening ----
-function remember(){ // the scheduler is asked for the password again when the browser is reopened
-  if(ui.role==='starter') localStorage.setItem(ME,JSON.stringify({role:'starter', who:ui.who, asked:true}));
-  else sessionStorage.setItem(ME,JSON.stringify({role:'admin'}));
-}
 function start(role, who, asked){
   const t=now(); Object.assign(ui,{role:role, who:who||'', year:Math.max(t.year,FIRST_YEAR), month:t.month, day:t.day});
   $('login').hidden=true; $('app').hidden=false;
   go(role==='admin' || (asked && !who)?'schedule':'my', true); read();
 }
-const me=JSON.parse(sessionStorage.getItem(ME) || localStorage.getItem(ME) || 'null');
+const me=remembered();
 if(me) start(me.role, me.who, me.asked); else $('pw').focus();

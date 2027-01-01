@@ -8,7 +8,7 @@ import { calendar, key } from './view-schedule.js';
 export function whoAreYou(){
   const year='year|'+now().year, list=names(); if(!list.length || (isReading(year) && !known(year))) return '<div class="small">'+nothing('Getting the names…')+'</div>';
   const near=lately(), some=(keep)=>list.filter(keep).map(n=>`<option value="${esc(n)}">${esc(n)}</option>`).join(''), old=near.size?some(n=>!near.has(n)):'';
-  return `<form id="who-form" class="small"><h1>Who are you?</h1><select id="my-name" required aria-label="Your name"><option value="" hidden>Choose your name</option>${old?some(n=>near.has(n))+`<optgroup class="old" label="${OLD}">${old}</optgroup>`:some(()=>true)}</select><button class="btn">${ui.tab==='off'?'Go to my days off':'Open my shifts'}</button><button type="button" class="link" data-act="notListed">I’m not on the list</button></form>`;
+  return `<form id="who-form" class="small"><div><h1>Who are you?</h1><p class="sub">You’re only asked once here.</p></div><select id="my-name" required aria-label="Your name"><option value="" hidden>Choose your name</option>${old?some(n=>near.has(n))+`<optgroup class="old" label="${OLD}">${old}</optgroup>`:some(()=>true)}</select><button class="btn">${ui.tab==='off'?'Go to my days off':'Open my shifts'}</button><button type="button" class="link" data-act="notListed">I’m not on the list</button></form>`;
 }
 
 const daysTo=e=>{ const t=now(); return Math.round((dateOf(e.y,e.month,e.d)-dateOf(t.year,t.month,t.day))/864e5); };

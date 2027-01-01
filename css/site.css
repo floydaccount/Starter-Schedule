@@ -16,7 +16,7 @@ select{min-height:44px;border:1px solid var(--soft);border-radius:4px;background
 b.links,.note.links{color:var(--links);} b.harbor,.note.harbor{color:var(--harbor);}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;}
 .foot{text-align:center;} .foot button + button{margin-left:24px;} .empty{color:var(--soft);padding:12px;}
-.small{max-width:400px;margin:0 auto;padding:20px 12px;display:grid;gap:12px;}
+.small h1{margin:0;} .small{max-width:400px;margin:0 auto;padding:20px 12px;display:grid;gap:12px;}
 .btn{background:var(--green);color:var(--gold-pale);border:2px solid var(--green);border-radius:4px;padding:8px 18px;font-weight:bold;}
 .btn.plain{background:transparent;color:var(--green);}
 .link{color:var(--green);text-decoration:underline;text-underline-offset:3px;padding:0 4px;}
@@ -28,7 +28,7 @@ b.links,.note.links{color:var(--links);} b.harbor,.note.harbor{color:var(--harbo
 .scorecard h1{font-size:32px;margin:0;} .scorecard > p:first-of-type{border-bottom:1px solid var(--rule);padding-bottom:16px;margin-bottom:18px;color:var(--soft);}
 .scorecard > label:first-of-type{font-weight:bold;}
 input:not([type=checkbox]){width:100%;min-height:50px;padding:8px 12px;border:2px solid var(--green);border-radius:4px;background:#fff;}
-.tick{display:flex;align-items:center;gap:10px;min-height:52px;} .tick input{width:22px;height:22px;accent-color:var(--links);}
+::-ms-reveal{display:none;} .tick{display:flex;align-items:center;gap:10px;min-height:52px;} .tick input{width:22px;height:22px;accent-color:var(--links);}
 .scorecard .btn{width:100%;} #login-error{color:var(--red);font-weight:bold;margin-top:14px;}
 
 /* Month and tabs. On a phone the tabs are at the bottom */
