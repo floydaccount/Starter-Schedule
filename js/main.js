@@ -1,11 +1,11 @@
 // The page starts here. Draws the screen for where the person is, reads what it needs, and handles every tap.
 import { everythingChanged, fetchNow, isReading, known } from './data.js';
-import { changeList, changes, closeMonth, copy, discardChanges, isOpen, moveToNew, openMonth, saveMonth, setShift } from './edit.js';
+import { changeList, changes, closeMonth, copy, discardChanges, isOpen, moveToNew, noteChanges, openMonth, saveMonth, setNote, setShift } from './edit.js';
 import { esc } from './escape.js';
-import { forgetUndo, startTyping } from './sheet-typing.js';
-import { alike, tidy } from './typing-rules.js';
+import { changeNote, forgetUndo, startTyping } from './sheet-typing.js';
+import { alike, needsWord, tidy } from './typing-rules.js';
 import { FIRST_YEAR, clock, isNow, isPhone, monthList, names, needing, now, short, ui } from './ui.js';
-import { changesForm, chosenHours, fixForm, hoursForm, moveEnd, nearForm, newForm, othersThatDay } from './view-fix.js';
+import { changesForm, chosenHours, fixForm, hoursForm, moveEnd, nearForm, newForm, noteForm, othersThatDay } from './view-fix.js';
 import { hoursView } from './view-hours.js';
 import { myShifts, whoAreYou } from './view-my.js';
 import { editSchedule, notesList, schedule, shiftList } from './view-schedule.js';
@@ -48,7 +48,7 @@ function drawMonth(){
   $('month').value=byYear()?ui.year:ui.year+'|'+ui.month; $('month').setAttribute('aria-label',what);
   $('earlier').disabled=i<1; $('earlier').setAttribute('aria-label',what+' before'); $('later').disabled=i===(byYear()?years:list).length-1; $('later').setAttribute('aria-label','Next '+what.toLowerCase());
   $('today').style.visibility=byYear() || isNow(ui.year,ui.month)?'hidden':'';
-  $('month').parentElement.style.visibility=ui.tab==='off' || ui.tab==='tools' || (ui.tab==='my' && !ui.who)?'hidden':''; // nothing to choose there yet
+  document.body.classList.toggle('no-month',ui.tab==='off' || ui.tab==='tools' || (ui.tab==='my' && !ui.who)); // nothing to choose there yet
 }
 // Says something only while it is reading, or when that failed
 function drawStatus(){
@@ -60,8 +60,9 @@ function drawStatus(){
 function drawSave(){
   const n=changes(), m=copy.month, still=n===1?'Your change is still here.':`Your ${n} changes are still here.`, failed=/^[A-Z]/.test(ui.save);
   const say={
-    saving:`Saving ${m}… keep this page open.`, saved:`${ui.savedMonth} saved at ${clock(ui.savedAt)}. Everyone sees it now.`,
+    saving:`Saving ${m}… keep this page open.${ui.left?` ${ui.left===1?'1 course note':ui.left+' course notes'} to go.`:''}`, saved:`${ui.savedMonth} saved at ${clock(ui.savedAt)}. Everyone sees it now.`,
     NOT_SENT:`Not saved. No connection. ${still}`, UNSURE:`It isn’t certain that all of ${m} was saved. ${still} Save again.`,
+    NOTES:`Not every course note was saved. ${still} Try again.`,
     OLD_COPY:`Not saved. ${m} was changed after you opened it. ${still}`
   }[ui.save] || (n?(n===1?'1 change':n+' changes')+' not saved':'');
   const discard=copy.half?'':'<button class="link" data-act="discard">Discard changes</button>'; // half saved: the website needs the rest first
@@ -104,7 +105,7 @@ function step(by){
 function toDay(){ // the whole month is in view on a computer, so only a phone moves to today
   const row=$('day-'+ui.day); if(row && ui.day>1 && isPhone()) row.scrollIntoView({block:'start'});
 }
-['(max-width:999px)','(min-width:1200px)'].forEach(w=>matchMedia(w).addEventListener('change',()=>{ ui.picking=false; draw(); }));
+['(max-width:999px)','(min-width:1280px)'].forEach(w=>matchMedia(w).addEventListener('change',()=>{ ui.picking=false; draw(); }));
 ['wheel','touchmove','keydown'].forEach(e=>window.addEventListener(e,()=>{ ui.jump=false; },{passive:true}));
 
 // ---- questions. Nobody loses changes without being asked ----
@@ -122,20 +123,20 @@ ask.addEventListener('pointerdown',e=>{ began=outside(e); });
 ask.addEventListener('click',e=>{ if(began && outside(e) && !ui.clash.length) ask.close(); });
 ask.addEventListener('cancel',e=>{ if(ui.clash.length) e.preventDefault(); }); // each clash needs an answer
 ask.addEventListener('close',()=>draw());
-window.addEventListener('beforeunload',e=>{ if(changes() || copy.saving) e.preventDefault(); });
+window.addEventListener('beforeunload',e=>{ if(ui.typing) document.activeElement.blur(); if(changes() || copy.saving) e.preventDefault(); });
 
 function save(then, sure){
   after=then || null;
   const odd=sure?[]:[...new Set(changeList().map(c=>c.day))].flatMap(d=>doubts(d).map(x=>short(copy.year,copy.month,d)+': '+x+'.'));
   if(odd.length){ open(`<h2>Is this right?</h2><p>${odd.map(esc).join('<br>')}</p><div class="buttons"><button class="btn" data-act="closeAsk">Go back</button><button class="btn plain" data-act="saveAnyway">Save it</button></div>`); return; }
-  if(!copy.shifts.length && !confirm(`${copy.month} would have no shifts at all. Save it empty?`)) return;
-  ui.save='saving'; draw();
-  saveMonth().then(()=>{ Object.assign(ui,{save:'saved', savedAt:Date.now(), savedMonth:copy.month}); draw(); if(then) then(); }, e=>{ ui.save=e.code||'UNSURE'; draw(); });
+  if(!copy.shifts.length && changeList().length && !confirm(`${copy.month} would have no shifts at all. Save it empty?`)) return;
+  ui.save='saving'; ui.left=0; draw();
+  saveMonth(n=>{ ui.left=n; drawSave(); }).then(()=>{ Object.assign(ui,{save:'saved', savedAt:Date.now(), savedMonth:copy.month}); draw(); if(then) then(); }, e=>{ ui.save=e.code||'UNSURE'; draw(); });
 }
 function askClashes(){
   const c=ui.clash[0]; if(!c){ ask.close(); return; }
-  const say=x=>x?x.name+' '+x.shift:'open';
-  open(`<h2>${esc(short(copy.year,copy.month,c.day)+', '+c.course+' '+c.slot)}</h2><p>It is now <b>${esc(say(c.theirs))}</b>. You put <b>${esc(say(c.now))}</b>.</p><button class="btn" data-act="clash" data-use="theirs">Keep ${esc(say(c.theirs))}</button><button class="btn plain" data-act="clash" data-use="mine">Use ${esc(say(c.now))}</button>`);
+  const say=x=>c.note?x?'“'+x+'”':'no note':x?x.name+' '+x.shift:'open';
+  open(`<h2>${esc(short(copy.year,copy.month,c.day)+', '+c.course+' '+(c.note?'note':c.slot))}</h2><p>It is now <b>${esc(say(c.theirs))}</b>. You put <b>${esc(say(c.now))}</b>.</p><button class="btn" data-act="clash" data-use="theirs">Keep ${esc(say(c.theirs))}</button><button class="btn plain" data-act="clash" data-use="mine">Use ${esc(say(c.now))}</button>`);
 }
 
 // ---- fixing a shift. The website only changes with Save ----
@@ -171,6 +172,8 @@ const ACT={
   fix:d=>{ fixing={day:Number(d.day), course:d.course, slot:d.slot}; open(fixForm(fixing)); fixRows(); $('fix-who').focus(); },
   notes:()=>open(notesList()),
   shifts:()=>open(shiftList()),
+  noteForm:()=>{ open(noteForm(ui.lastBox && ui.lastBox.day || ui.day || 1)); $('note-text').focus(); },
+  putNote:d=>{ const c=noteChanges().find(x=>x.day===Number(d.day) && x.course===d.course); (c.course?[c.course]:['Links','Harbor']).forEach(k=>setNote(c.day,k,c.was)); draw(); if(changes()) open(changesForm()); else ask.close(); },
   nextOpen:()=>{ // the next day after the last one that was filled
     const all=needing(copy.year,copy.month), at=ui.lastBox, to=all.find(x=>at && x.day>at.day) || all[0]; if(!to) return;
     const el=$(boxId({...to, slot:'Early'})); if(el) el.focus(); else ACT.fix({...to, slot:'Early'});
@@ -188,7 +191,7 @@ const ACT={
   putBack:d=>{ const c=changeList().find(x=>x.day===Number(d.day) && x.course===d.course && x.slot===d.slot); setShift(c.day, c.course, c.slot, c.was?c.was.name:'', c.was?c.was.shift:''); draw(); if(changes()) open(changesForm()); else ask.close(); },
   save:()=>save(),
   moveToNew:()=>moveToNew().then(clash=>{ ui.save=''; ui.clash=clash; forgetUndo(); everythingChanged(); draw(); if(clash.length) askClashes(); }, ()=>{ ui.save='NOT_SENT'; draw(); }),
-  clash:d=>{ const c=ui.clash.shift(); if(d.use==='mine') setShift(c.day, c.course, c.slot, c.now?c.now.name:'', c.now?c.now.shift:''); askClashes(); },
+  clash:d=>{ const c=ui.clash.shift(); if(d.use==='mine') if(c.note) setNote(c.day,c.course,c.now); else setShift(c.day, c.course, c.slot, c.now?c.now.name:'', c.now?c.now.shift:''); askClashes(); },
   askSave:()=>{ ask.close(); save(after); },
   askThrow:()=>{ ask.close(); closeMonth(); ui.save=''; after(); },
   closeAsk:()=>ask.close()
@@ -199,6 +202,7 @@ const CHANGE={
   'fix-who':()=>{ $('fix-both').checked=false; fixRows(); if(picked('fix-who','fix-someone')) $('fix-new').focus(); },
   'fix-time':()=>{ fixRows(); if(picked('fix-time','fix-another')) $('from').focus(); },
   from:()=>moveEnd(),
+  'note-day':v=>{ open(noteForm(Number(v))); $('note-text').focus(); },
   'show-pw':()=>{ $('pw').type=$('show-pw').checked?'text':'password'; }
 };
 const SUBMIT={
@@ -209,6 +213,10 @@ const SUBMIT={
   },
   'who-form':()=>{ ui.who=$('my-name').value; remember(); go('my',true); },
   'fix-form':fixDone,
+  'note-form':()=>{
+    const text=tidy($('note-text').value); if(needsWord(text)){ $('note-say').textContent='Add a word, such as Opens 9:00.'; $('note-text').focus(); return; }
+    changeNote(Number($('note-day').value),$('note-form').dataset.had,$('note-course').value,text); ask.close();
+  },
   'hours-form':()=>{ const shift=chosenHours(); ask.close(); typing.place(asking,nameIn(asking),shift); },
   'new-form':()=>{
     const typed=tidy($('new-name').value), name=typed===typed.toLowerCase()?typed.replace(/(^|[\s'-])[a-z]/g,c=>c.toUpperCase()):typed;

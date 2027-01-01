@@ -18,6 +18,9 @@ export function pickTyped(typed, people, times, was){
   const shift=times.find(t=>t.startsWith(time+'-')) || times.find(t=>t.startsWith(time)); return shift?{name, shift}:{no:`For ${time}, press the box and choose Other hours`};
 }
 
+// Google Sheets turns a note that is only a number, a time or a date into something else, so it needs a word with it
+export const needsWord=text=>!!text && (/^[=+@-]/.test(text) || /^[\d\s:/.,-]+([ap]\.?m\.?)?$/i.test(text) || /^(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? \d+(,? \d+)?$/i.test(text));
+
 // Names in the list that a new one could be meant as: the same first name, or one or two letters different
 export function alike(name, names){
   const first=n=>n.toLowerCase().split(' ')[0], a=first(name);

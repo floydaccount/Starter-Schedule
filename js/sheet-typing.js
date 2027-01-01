@@ -1,21 +1,22 @@
-// The boxes of Edit Schedule. Each is the browser's own list. Typing letters jumps to an entry of it, and nothing else can go in.
-// Otherwise the keys are a spreadsheet's: Enter and the arrows move, Tab goes across, Esc takes back, Delete empties, Ctrl+Z undoes, Ctrl+S saves.
-import { dateOf, dayOf, daysIn } from './data.js';
-import { changes, copy, setShift } from './edit.js';
+// The boxes of Edit Schedule. Each shift is the browser's own list. Typing letters jumps to an entry of it, and nothing else can go in.
+// Course notes are the only thing that is typed. Otherwise the keys are a spreadsheet's: Enter and the arrows move, Tab goes across, Esc takes back, Delete empties, Ctrl+Z undoes, Ctrl+S saves.
+import { COURSES, daysIn } from './data.js';
+import { changes, copy, setNote, setShift } from './edit.js';
 import { esc } from './escape.js';
-import { pickTyped } from './typing-rules.js';
-import { hours, hoursMap, names, offOn, ui, usualTimes, yearShifts } from './ui.js';
+import { needsWord, pickTyped, tidy } from './typing-rules.js';
+import { hours, hoursMap, lately, names, offOn, ui, usualTimes } from './ui.js';
 import { COLUMNS, aim, boxId, boxText, inBox } from './view-sheet.js';
 
 const $=id=>document.getElementById(id), isBox=el=>!!el && !!el.classList && el.classList.contains('box'), spot=el=>({day:Number(el.dataset.day), course:el.dataset.course, slot:el.dataset.slot});
-let past=[]; // for Ctrl+Z, each one is [[place, what it had]]
+const isNote=el=>!!el && !!el.classList && el.classList.contains('note-in'), isFor=el=>!!el && !!el.classList && el.classList.contains('note-for');
+let past=[]; // for Ctrl+Z: {month, p, was} for a shift, {month, day, notes:{Links, Harbor}} for a note
 export function forgetUndo(){ past=[]; }
 
 // Everyone, by name, with the group they are in for this box
 function people(p){
-  const y=copy.year, day=dateOf(y,copy.month,p.day), off=offOn(y,copy.month,p.day), of={};
-  names().forEach(n=>{ of[n]={lately:false}; });
-  [y-1,y].forEach(Y=>yearShifts(Y,true).forEach(e=>{ const c=of[e.name]=of[e.name] || {lately:false}; if(Math.abs(day-dateOf(Y,e.month,dayOf(e)))<75*864e5) c.lately=true; }));
+  const y=copy.year, off=offOn(y,copy.month,p.day), near=lately(y,copy.month), of={};
+  names().forEach(n=>{ of[n]={lately:near.has(n)}; });
+  near.forEach(n=>{ of[n]=of[n] || {lately:true}; }); copy.shifts.forEach(e=>{ of[e.name]=of[e.name] || {lately:true}; });
   COLUMNS.forEach(c=>{ const e=inBox({day:p.day, ...c}); if(e && !(c.course===p.course && c.slot===p.slot)) of[e.name].why=c.course+' '+c.slot; });
   return Object.keys(of).sort((a,b)=>a.localeCompare(b)).map(name=>({name, why:of[name].why, group:of[name].why?'busy':off.includes(name)?'off':of[name].lately?'free':'other'}));
 }
@@ -36,14 +37,27 @@ function show(el, e){ // what was typed, before it goes in the schedule
   if(!o){ o=new Option('',value); el.add(o,1); }
   o.textContent=boxText(e); el.value=value; look(el);
 }
-function say(el, text){ // next to the notes of that day, until the box is left
-  const row=el.closest('tr').querySelector('.said'), old=row.querySelector('.tell'); if(old) old.remove();
+function say(el, text){ // over the note of that day, until the box is left
+  const row=el.closest('tr').querySelector('.noted'), old=row.querySelector('.tell'); if(old) old.remove();
   if(text){ const b=document.createElement('b'); b.className='tell'; b.setAttribute('role','alert'); b.textContent=text; row.prepend(b); }
 }
 
 function change(p, e){ // e: {name, shift}, or null for nobody
   const was=inBox(p) || null; if(boxText(was)===boxText(e)) return false;
   setShift(p.day, p.course, p.slot, e?e.name:'', e?e.shift:''); past.push({month:copy.year+copy.month, p, was}); ui.save=''; return true;
+}
+// The note of one line of the sheet: takes it from the courses it was for, and gives it to the chosen ones
+export function changeNote(day, had, to, text){
+  const was={}, courses=c=>c==='both' || c===''?COURSES:[c]; COURSES.forEach(c=>{ was[c]=copy.notes[day+'|'+c] || ''; });
+  if(had) courses(had).forEach(c=>setNote(day,c,'')); if(text) courses(to).forEach(c=>setNote(day,c,text));
+  if(COURSES.every(c=>(copy.notes[day+'|'+c] || '')===was[c])) return false;
+  past.push({month:copy.year+copy.month, day, notes:was}); ui.save=''; return true;
+}
+function takeNote(el){
+  const line=el.closest('.line'), input=line.querySelector('.note-in'), text=tidy(input.value); ui.typing=false;
+  if(input.readOnly) return false;
+  if(needsWord(text)){ input.value=input.defaultValue; return false; }
+  return changeNote(Number(line.dataset.day), line.dataset.had, line.querySelector('.note-for').value, text);
 }
 // The place "down" rows and "across" columns further. Enter and Tab go on at the next column or row
 function next(p, down, across, on){
@@ -79,8 +93,36 @@ export function startTyping(draw, save, tick, ask){ // ask(what, place): 'hours'
   document.addEventListener('focusout',e=>{
     if(ui.drawing || !isBox(e.target)) return;
     const did=take(e.target); ui.box=null; say(e.target,''); if(!isBox(e.relatedTarget)) aim();
-    if(did || ui.stale){ if(pressed) waiting=true; else setTimeout(draw); }
+    later(did);
   });
+  const later=did=>{ if(did || ui.stale){ if(pressed) waiting=true; else setTimeout(draw); } };
+
+  // ---- course notes ----
+  const color=line=>{ const text=line.querySelector('.note-in').value.trim(), c=line.querySelector('.note-for').value; line.classList.remove('none','both','links','harbor'); line.classList.add(text?c.toLowerCase() || 'both':'none'); };
+  document.addEventListener('input',e=>{
+    const el=e.target; if(el.id==='note-text') $('note-say').textContent=''; if(!isNote(el)) return; const line=el.closest('.line'), named=COURSES.filter(c=>el.value.toLowerCase().includes(c.toLowerCase())), to=line.querySelector('.note-for');
+    ui.typing=true; say(el,''); if(named.length===1 && !line.dataset.chosen && to.options.length>1) to.value=named[0]; // "Harbor Closed" is for Harbor
+    color(line);
+  });
+  document.addEventListener('focusin',e=>{ if(isNote(e.target)){ say(e.target,''); if(!pressed) e.target.select(); } });
+  document.addEventListener('focusout',e=>{
+    if(ui.drawing || !(isNote(e.target) || isFor(e.target))) return;
+    if(e.relatedTarget && e.target.closest('.line').contains(e.relatedTarget)) return; // from the note to its course
+    const text=tidy(e.target.closest('.line').querySelector('.note-in').value), lost=needsWord(text), did=takeNote(e.target); if(lost) asItWas(e.target.closest('.line')); say(e.target,lost?'“'+text+'” needs a word with it':''); later(did);
+  });
+  document.addEventListener('change',e=>{ if(isFor(e.target)){ const line=e.target.closest('.line'); line.dataset.chosen='1'; color(line); if(takeNote(e.target)) draw(); } });
+  const asItWas=line=>{ const input=line.querySelector('.note-in'), to=line.querySelector('.note-for'); input.value=input.defaultValue; to.value=[...to.options].find(o=>o.defaultSelected).value; delete line.dataset.chosen; color(line); };
+  const noteAt=(day,i)=>$('note-'+day+'-'+(i||0));
+  function noteKey(e, el, key){
+    const line=el.closest('.line'), day=Number(line.dataset.day), input=line.querySelector('.note-in'), to=line.querySelector('.note-for');
+    const go=(el2)=>{ e.preventDefault(); if(needsWord(tidy(input.value))){ say(input,'Add a word, such as Opens 9:00'); input.focus(); return; } const id=el2 && el2.id; if(takeNote(input)) draw(); if(id && $(id)) $(id).focus(); };
+    if(key==='escape'){ asItWas(line); ui.typing=false; say(input,''); input.focus(); input.select(); if(ui.stale) draw(); return; }
+    if(key==='enter' && isNote(el) && !line.dataset.had && input.value.trim() && !needsWord(tidy(input.value)) && !COURSES.some(c=>input.value.toLowerCase().includes(c.toLowerCase()))){ e.preventDefault(); to.focus(); return; } // a new note: for which course?
+    if(isFor(el) && key.startsWith('arrow') && key!=='arrowleft'){ if(key==='arrowright') e.preventDefault(); return; } // up and down choose the course
+    if(key==='enter' || key==='arrowdown') go(noteAt(day+(e.shiftKey?-1:1)) || input);
+    else if(key==='arrowup') go(noteAt(day-1) || input);
+    else if(key==='arrowleft' && (isFor(el) || input.selectionStart===0)){ if(isFor(el)){ e.preventDefault(); input.focus(); } else go($(boxId({day, ...COLUMNS[3]}))); }
+  }
   document.addEventListener('change',e=>{ // chosen in the open list
     const el=e.target; if(!isBox(el)) return; const p=spot(el), what=el.value; pressed=false; waiting=false; typed=''; bad=false;
     if(what[0]==='?'){ reset(el); ask(what.slice(1),p); return; }
@@ -89,7 +131,13 @@ export function startTyping(draw, save, tick, ask){ // ask(what, place): 'hours'
   document.addEventListener('keydown',e=>{
     const el=e.target, ctrl=e.ctrlKey || e.metaKey, key=e.key.toLowerCase();
     pressed=false; // a list that was opened with the mouse and closed with Esc never says that the mouse is up
-    if(ctrl && key==='s' && ui.tab==='edit'){ e.preventDefault(); if(isBox(el) && take(el)) draw(); if(changes() && !copy.saving) save(); return; }
+    if(ctrl && key==='s' && ui.tab==='edit'){
+      e.preventDefault(); if(isNote(el) && needsWord(tidy(el.value))){ say(el,'Add a word, such as Opens 9:00'); return; }
+      if(isBox(el)?take(el):(isNote(el) || isFor(el)) && takeNote(el)) draw(); if(changes() && !copy.saving) save(); return; }
+    if((isNote(el) || isFor(el)) && !isOpenList(el) && !e.isComposing){
+      if(ctrl && key==='z' && !ui.typing){ e.preventDefault(); undo(); } else if(!ctrl && !e.altKey) noteKey(e,el,key);
+      return;
+    }
     if(!isBox(el) || isOpenList(el)) return;
     if(ctrl && key==='z'){ e.preventDefault(); if(typed) { reset(el); say(el,''); } else undo(); return; }
     if(ctrl || (e.altKey && key!=='arrowdown')) return;
@@ -98,7 +146,8 @@ export function startTyping(draw, save, tick, ask){ // ask(what, place): 'hours'
     if(go){
       const to=next(spot(el),...go); if(!to && key==='tab') return; // out of the sheet
       e.preventDefault(); if(bad){ typed=''; bad=false; ui.typing=false; return; } // what was typed isn't in the list, so it stays here to try again
-      if(take(el)) draw(); focusOn(to || spot(el)); return;
+      const note=!to && key==='arrowright' && 'note-'+el.dataset.day+'-0'; if(take(el)) draw();
+      if(note) $(note).focus(); else focusOn(to || spot(el)); return;
     }
     if(['home','end','pageup','pagedown'].includes(key)){ e.preventDefault(); return; } // these would change the entry
     if(key==='escape'){ reset(el); say(el,''); if(ui.stale) draw(); return; }
@@ -107,7 +156,9 @@ export function startTyping(draw, save, tick, ask){ // ask(what, place): 'hours'
     if(key==='backspace'){ e.preventDefault(); typed=typed.slice(0,-1); apply(el); return; }
     if(key.length===1){ e.preventDefault(); typed+=key; apply(el); }
   });
-  const undo=()=>{ const last=past.pop(); if(!last || last.month!==copy.year+copy.month) return; setShift(last.p.day, last.p.course, last.p.slot, last.was?last.was.name:'', last.was?last.was.shift:''); ui.save=''; draw(); focusOn(last.p); };
+  const undo=()=>{ const last=past.pop(); if(!last || last.month!==copy.year+copy.month) return;
+    if(last.notes){ COURSES.forEach(c=>setNote(last.day,c,last.notes[c])); ui.save=''; draw(); const n=noteAt(last.day); if(n) n.focus(); return; }
+    setShift(last.p.day, last.p.course, last.p.slot, last.was?last.was.name:'', last.was?last.was.shift:''); ui.save=''; draw(); focusOn(last.p); };
   const place=(p, name, shift)=>{ const was=inBox(p); typed=''; bad=false; ui.typing=false; change(p,{name, shift:shift || was && was.shift || usualTimes(p)[0]}); draw(); };
 
   return { place(p, name, shift){ place(p,name,shift); focusOn(p); },

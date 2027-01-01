@@ -3,9 +3,10 @@
 import { COURSES, SLOTS, dateOf, dayOf, daysIn, inOrder, known } from './data.js';
 import { changeList, copy, isOpen } from './edit.js';
 import { esc } from './escape.js';
-import { DAYS, crew, dayNotes, hasRoom, hours, hoursMap, isNow, isPhone, monthShifts, names, needing, noteLines, nothing, notesOf, offOn, short, ui } from './ui.js';
+import { DAYS, crew, dayNotes, hasRoom, hours, hoursMap, isNow, isPhone, lately, monthShifts, names, needing, noteLines, nothing, notesOf, offOn, short, ui } from './ui.js';
 import { sheet } from './view-sheet.js';
 
+export const key='<p class="key only-wide"><i class="links"></i>Links <i class="harbor"></i>Harbor</p>';
 export const schedule=()=>page(false), editSchedule=()=>page(true);
 function page(edit){
   const {year,month}=ui, works=[...new Set(monthShifts(year,month,edit).map(e=>e.name))].sort(), others=names().filter(n=>!works.includes(n));
@@ -15,9 +16,10 @@ function page(edit){
   // In Edit Schedule a name can also be pressed, to put it in the chosen box. People without hours are needed there too
   const pick=n=>`<div class="who" data-name="${esc(n)}" data-hours="${time(n)}"><input type="checkbox" id="tick-${esc(n)}" data-who="${esc(n)}" aria-label="Show ${esc(n)}"${ui.show.includes(n)?' checked':''}${works.includes(n)?'':' disabled'}><button data-act="pick" data-name="${esc(n)}"><span>${esc(n)}</span><small>${time(n)}</small></button></div>`;
   const wide=edit && !isPhone(), every=`<label class="every"><input type="checkbox" id="tick-everyone" data-who=""${ui.show.length?'':' checked'}><span>Everyone</span></label>`;
-  const ticks=`<div id="show-list">${every}${wide?[...new Set(works.concat(others))].sort().map(pick).join(''):works.map(n=>tick(n)).join('')+(others.length?`<p>No hours</p>${others.map(n=>tick(n,true)).join('')}`:'')}</div>`;
+  const near=wide?lately(year,month):null, everyone=wide?[...new Set(works.concat(others))].sort():[], lists=[everyone.filter(n=>near.has(n) || works.includes(n)), everyone.filter(n=>!near.has(n) && !works.includes(n))].filter((l,i)=>!i || l.length);
+  const ticks=`<div id="show-list">${every}${wide?lists.map(l=>l.map(pick).join('')).join('<p>Not working lately</p>'):works.map(n=>tick(n)).join('')+(others.length?`<p>No hours</p>${others.map(n=>tick(n,true)).join('')}`:'')}</div>`;
   const need=needs.length?`<button class="btn plain need" data-act="nextOpen"${isOpen(year,month) && !copy.saving?'':' disabled'}>${needs.length===1?'1 day needs':needs.length+' days need'} someone</button>`:'';
-  const lines=(wide?'':'<p class="key only-wide"><i class="links"></i>Links <i class="harbor"></i>Harbor</p>')+(edit?`<p class="how">${wide?'Press a box and choose a name, or type its first letters.':'Press a shift to change it, or + to add one.'}</p>`:'');
+  const lines=(wide?'':key)+(edit?`<p class="how">${wide?'Press a box and choose a name, or type its first letters.':'Press a shift to change it, or + to add one.'}</p>`:'');
   const main=wide?sheet(ui.show):calendar(ui.show,edit);
   if(hasRoom()) return `<div class="page beside"><aside class="side" aria-label="Who to show"><div class="lists">${listButtons()}${need}</div>${ticks}${lines}</aside><div class="the-month">${main}</div></div>`;
   const chosen=!ui.show.length?'Everyone':ui.show.length<3?ui.show.join(', '):ui.show.length+' people';
@@ -27,7 +29,7 @@ function page(edit){
 
 // The month itself. With names, their shifts stand out, and a phone lists only the days they work
 export function calendar(who, edit){
-  const {year,month}=ui, all=monthShifts(year,month,edit), ready=isOpen(year,month) && !copy.saving, notes=notesOf(year,month);
+  const {year,month}=ui, all=monthShifts(year,month,edit), ready=isOpen(year,month) && !copy.saving, notes=notesOf(year,month,edit);
   if(!all.length && !(edit && ready)) return nothing(edit?'Nothing in '+month+' '+year+' yet.':month+' '+year+' isn’t posted yet.');
   const changed=edit && isOpen(year,month)?changeList().map(c=>[c.day,c.course,c.slot].join()):[], first=dateOf(year,month,1).getDay(), n=daysIn(year,month), blank='<span class="blank"></span>';
   let h=`<div class="heads only-phone" aria-hidden="true"><span></span><b class="links">Links</b><b class="harbor">Harbor</b></div><div class="cal${who.length?' one':''}${edit?' edit':''}">`+DAYS.map(d=>`<b class="dow" aria-hidden="true">${d}</b>`).join('')+blank.repeat(first);
@@ -44,14 +46,14 @@ export function calendar(who, edit){
 const whose=()=>ui.tab==='my'?[ui.who]:ui.show; // nobody ticked is everyone
 export function listButtons(){ return `<button class="btn plain" data-act="notes">Course notes</button><button class="btn plain" data-act="shifts">Shift list</button>`; }
 const weekday=d=>DAYS[dateOf(ui.year,ui.month,d).getDay()].slice(0,3)+' '+d;
-function list(title, rows, none, total){ // rows: [day, course or '', the other columns]. total: [[name, hours]]
+function list(title, rows, none, total, more){ // rows: [day, course or '', the other columns]. total: [[name, hours]]
   return `<h2>${esc(title)}</h2>`+(rows.length?`<table class="list${total?' shifts':''}"><tbody>${rows.map(r=>`<tr class="${r[1]?esc(r[1].toLowerCase()):'both'}"><th scope="row">${weekday(r[0])}</th>${r.slice(2).map(x=>`<td>${esc(x)}</td>`).join('')}</tr>`).join('')}</tbody>${total?`<tfoot>${total.map(t=>`<tr><th scope="row" colspan="${rows[0].length-2}">${esc(t[0])}</th><td>${t[1]}</td></tr>`).join('')}</tfoot>`:''}</table>`:`<p>${esc(none)}</p>`)
-    +'<div class="buttons"><button class="btn" data-act="closeAsk">Close</button></div>';
+    +'<div class="buttons">'+(more||'')+'<button class="btn" data-act="closeAsk">Close</button></div>';
 }
 export function notesList(){
-  const {year,month}=ui, all=notesOf(year,month), rows=[];
+  const {year,month}=ui, edit=ui.tab==='edit', all=notesOf(year,month,edit), rows=[];
   for(let d=1;d<=daysIn(year,month);d++) dayNotes(all.filter(n=>Number(n.day)===d)).forEach(n=>rows.push([d,n.course,n.course||'Both',n.text]));
-  return list('Course notes, '+month+' '+year,rows,'No course notes in '+month+'.');
+  return list('Course notes, '+month+' '+year,rows,'No course notes in '+month+'.',null,edit && isPhone() && isOpen(year,month) && !copy.saving?'<button class="btn plain" data-act="noteForm">Add or change</button>':'');
 }
 export function shiftList(){
   const {year,month}=ui, who=whose(), several=who.length!==1, edit=ui.tab==='edit', map=hoursMap(year,edit), mine=monthShifts(year,month,edit).filter(e=>!who.length || who.includes(e.name)).sort((a,b)=>dayOf(a)-dayOf(b) || inOrder(a,b));

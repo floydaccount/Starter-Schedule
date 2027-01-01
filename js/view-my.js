@@ -1,24 +1,28 @@
-// My Shifts: what a starter opens the site for. The next shift and today's crew, then the month with their own shifts standing out.
+// My Shifts: what a starter opens the site for. The next shifts and today's crew, then the month with their own shifts standing out.
 import { dateOf, dayOf } from './data.js';
 import { esc } from './escape.js';
-import { DAYS, coming, crew, hours, hoursMap, names, noteLines, nothing, notesOf, now, short, ui, yearShifts } from './ui.js';
-import { calendar, listButtons } from './view-schedule.js';
+import { coming, crew, hasRoom, hours, hoursMap, names, noteLines, nothing, notesOn, now, short, ui, yearShifts } from './ui.js';
+import { calendar, key, listButtons } from './view-schedule.js';
 
 export function whoAreYou(){
   const list=names(); if(!list.length) return '<div class="small">'+nothing('Getting the names…')+'</div>';
   return `<form id="who-form" class="small"><h1>Who are you?</h1><select id="my-name" required aria-label="Your name"><option value="">Choose your name</option>${list.map(n=>`<option value="${esc(n)}">${esc(n)}</option>`).join('')}</select><button class="btn">Open my shifts</button><button type="button" class="link" data-act="notListed">I’m not on the list</button></form>`;
 }
 
-function when(e){
-  const t=now(), away=Math.round((dateOf(e.y,e.month,e.d)-dateOf(t.year,t.month,t.day))/86400000);
-  return away===0?'Today':away===1?'Tomorrow':away<7?DAYS[dateOf(e.y,e.month,e.d).getDay()]:short(e.y,e.month,e.d);
+const daysTo=e=>{ const t=now(); return Math.round((dateOf(e.y,e.month,e.d)-dateOf(t.year,t.month,t.day))/864e5); };
+function nextShift(e, all){ // when, where, and who else works that day
+  const away=daysTo(e), day=short(e.y,e.month,e.d), others=all.filter(x=>x.month===e.month && dayOf(x)===e.d && x.name!==ui.who);
+  return `<p class="big">${esc(away===0?'Today':away===1?'Tomorrow':day)}, ${esc(e.shift)}</p><p class="sub"><b class="${esc(e.course.toLowerCase())}">${esc(e.course+' '+e.slot)}</b>, ${away<2?esc(day):'in '+away+' days'}</p>`
+    +noteLines(notesOn(e.y,e.month,e.d).filter(n=>n.course===e.course))+(others.length?'<h3>Also working</h3>'+crew(others,e.y,e.month,e.d,{noOpen:true}):'');
 }
 
+// With room for it there is a panel beside the month, the same one as on Schedule, so the calendar and the buttons stay where they are
 export function myShifts(){
-  const {who,year,month}=ui, t=now(), next=coming(who)[0], today=yearShifts(t.year).filter(e=>e.month===t.month && dayOf(e)===t.day), total=hours((hoursMap(year)[who]||{})[month]);
-  return `<div class="page my"><section class="next"><h2>Next shift</h2>`
-    +(next?`<p class="big">${esc(when(next))}, ${esc(next.shift)}</p><p class="sub"><b class="${next.course.toLowerCase()}">${esc(next.course+' '+next.slot)}</b>, ${esc(short(next.y,next.month,next.d))}</p>${noteLines(notesOf(next.y,next.month,next.d).filter(n=>n.course===next.course))}`:'<p class="sub">None coming up</p>')
-  +`</section><section class="now"><h2>Today, ${esc(short(t.year,t.month,t.day))}</h2>${noteLines(notesOf(t.year,t.month,t.day))}${crew(today,t.year,t.month,t.day,{})}</section>
-  <section class="sum"><h2>${esc(who)} in ${esc(month)}: ${total||'no shifts'}</h2><p class="lists">${listButtons()}</p><p class="key only-wide"><i class="links"></i>Links <i class="harbor"></i>Harbor</p></section><div class="the-month">${calendar([who])}</div>
-  <p class="foot"><button class="link" data-act="notMe">Not ${esc(who)}?</button></p></div>`;
+  const {who,year,month}=ui, t=now(), all=coming(who), next=all[0], then=all.slice(1,5), today=yearShifts(t.year).filter(e=>e.month===t.month && dayOf(e)===t.day), total=hours((hoursMap(year)[who]||{})[month]);
+  const soon=`<section class="next ${next?next.course.toLowerCase():''}"><h2>Next shift</h2>${next?nextShift(next,yearShifts(next.y)):'<p class="sub">None coming up</p>'}</section>`
+    +(then.length?`<section class="then"><h2>After that</h2><table class="list"><tbody>${then.map(e=>`<tr class="${esc(e.course.toLowerCase())}"><th scope="row">${esc(short(e.y,e.month,e.d))}</th><td>${esc(e.course)}</td><td>${esc(e.shift)}</td></tr>`).join('')}</tbody></table></section>`:'')
+    +(next && daysTo(next)===0?'':`<section class="now"><h2>Today, ${esc(short(t.year,t.month,t.day))}</h2>${noteLines(notesOn(t.year,t.month,t.day))}${crew(today,t.year,t.month,t.day,{})}</section>`);
+  const buttons=`<div class="lists">${listButtons()}</div><p class="sum">${esc(who)} in ${esc(month)}: <b>${total||'no shifts'}</b></p>`, notMe=`<p class="foot"><button class="link" data-act="notMe">Not ${esc(who)}?</button></p>`, days=`<div class="the-month">${calendar([who])}</div>`;
+  return hasRoom()?`<div class="page beside my"><aside class="side" aria-label="Your shifts">${buttons}${soon}<div class="end">${key}${notMe}</div></aside>${days}</div>`
+    :`<div class="page my"><div class="soon">${soon}</div>${buttons}${days}${notMe}</div>`;
 }

@@ -13,11 +13,12 @@ export const ui={
   box:null, lastBox:null, typing:false, // Edit Schedule: the box someone is in, the last one, and whether something is being chosen in it
   drawing:false, stale:false,     // stale: the screen wasn't drawn because of that
   fine:[],                        // new names the scheduler said are right
+  left:0,                         // course notes still to be saved
   offline:false, save:'', savedAt:0, savedMonth:'', clash:[]
 };
 
 // The same widths as in css/site.css: a phone, and a screen with room for a panel beside the month
-export const isPhone=()=>matchMedia('(max-width:999px)').matches, hasRoom=()=>matchMedia('(min-width:1200px)').matches;
+export const isPhone=()=>matchMedia('(max-width:999px)').matches, hasRoom=()=>matchMedia('(min-width:1280px)').matches;
 
 export function now(){ const d=new Date(); return {year:d.getFullYear(), month:MONTHS[d.getMonth()], day:d.getDate()}; }
 export const isNow=(y,m,d)=>{ const t=now(); return t.year===y && t.month===m && (d===undefined || t.day===d); };
@@ -32,7 +33,10 @@ export function yearShifts(y,mine){
   return all.filter(e=>e.month!==copy.month).concat(copy.shifts.map(e=>({...e, month:copy.month})));
 }
 export function monthShifts(y,m,mine){ return mine && isOpen(y,m)?copy.shifts:yearShifts(y).filter(e=>e.month===m); }
-export function notesOf(y,m,d){ return ((known('notes|'+y)||{value:[]}).value).filter(n=>n.month===m && (!d || Number(n.day)===d)); }
+export function notesOf(y,m,mine){
+  if(mine && isOpen(y,m)) return Object.keys(copy.notes).map(k=>({month:m, day:Number(k.split('|')[0]), course:k.split('|')[1], note:copy.notes[k]})).sort((a,b)=>a.day-b.day || COURSES.indexOf(a.course)-COURSES.indexOf(b.course));
+  return ((known('notes|'+y)||{value:[]}).value).filter(n=>n.month===m);
+}
 export const offOn=(y,m,d)=>{ const all=(known('requests|'+y+'|'+m)||{value:{}}).value; return Object.keys(all).filter(n=>(all[n]||[]).includes(d)).sort(); };
 // Everyone in the list of starters, and anyone who has shifts
 export const names=()=>{ const t=new Date().getFullYear(); return [...new Set(((known('roster')||{value:[]}).value).concat([ui.year,t,t+1].flatMap(y=>yearShifts(y).map(e=>e.name))))].sort(); };
@@ -53,9 +57,15 @@ export function hoursMap(y,mine){
 }
 export const hours=c=>c&&c.n?`${Math.round(c.h*10)/10}h (${c.n})`:'';
 
+// Everyone with a shift in the 75 days around the start of the month. The others are old names, or people who stopped
+export function lately(y,m){
+  const first=dateOf(y,m,1), out=new Set(); [y-1,y].forEach(Y=>yearShifts(Y,true).forEach(e=>{ if(Math.abs(first-dateOf(Y,e.month,dayOf(e)))<75*864e5) out.add(e.name); })); return out;
+}
+// The notes of one day
+export const notesOn=(y,m,d,mine)=>notesOf(y,m,mine).filter(n=>Number(n.day)===d);
 // A note such as "Harbor Closed" means nobody is needed there. "Harbor Closed 10:00" is only part of the day
-export function closedOn(y,m,d,course){
-  return notesOf(y,m,d).some(n=>{ const t=String(n.note||''), named=COURSES.filter(c=>t.toLowerCase().includes(c.toLowerCase())); return /\bclosed\b/i.test(t) && !/\d/.test(t) && (named.length?named.includes(course):n.course===course); });
+export function closedOn(y,m,d,course,mine){
+  return notesOn(y,m,d,mine).some(n=>{ const t=String(n.note||''), named=COURSES.filter(c=>t.toLowerCase().includes(c.toLowerCase())); return /\bclosed\b/i.test(t) && !/\d/.test(t) && (named.length?named.includes(course):n.course===course); });
 }
 
 // The regular times for this kind of shift, the usual one of these months first. Times that were only used once or twice aren't in it.
@@ -73,7 +83,7 @@ export function usualTimes(p){
 // Days from today on when a course that is open has nobody: [{day, course}]. Fewer than four people can be the whole plan, so that isn't a gap
 export function needing(y,m){
   const list=monthShifts(y,m,true), out=[]; if(!list.length) return out;
-  for(let d=1;d<=daysIn(y,m);d++){ const c=isPast(y,m,d)?'':COURSES.find(k=>!list.some(e=>e.course===k && dayOf(e)===d) && !closedOn(y,m,d,k)); if(c) out.push({day:d, course:c}); }
+  for(let d=1;d<=daysIn(y,m);d++){ const c=isPast(y,m,d)?'':COURSES.find(k=>!list.some(e=>e.course===k && dayOf(e)===d) && !closedOn(y,m,d,k,true)); if(c) out.push({day:d, course:c}); }
   return out;
 }
 
@@ -100,7 +110,7 @@ export function noteLines(list){
 }
 
 // Who works on one day: Links first, then Harbor, a line for each shift. "o" can hold who (names that stand out, the others fade),
-// changed (["4,Links,Early"]), edit (every line is a button) and ready (the buttons work)
+// changed (["4,Links,Early"]), edit (every line is a button), ready (the buttons work) and noOpen (the list isn't everyone that day)
 export function crew(list, y, m, d, o){
   const anyone=monthShifts(y,m,o.edit).length>0;
   return '<div class="crew">'+COURSES.map(c=>`<div>`+SLOTS.map(s=>{
@@ -111,7 +121,7 @@ export function crew(list, y, m, d, o){
     };
     if(here.length) return here.map(e=>line(o.who && o.who.length?(o.who.includes(e.name)?'me':'dim'):'',`<b>${esc(e.name)}</b><span>${esc(e.shift||'?')}</span>`,e.name+' '+e.shift)).join('');
     // A course with nobody needs someone. An empty early or late one next to a filled one is normal, so nothing is said about it
-    return anyone && !isPast(y,m,d) && (changed || (s===SLOTS[0] && !list.some(e=>e.course===c) && !closedOn(y,m,d,c)))?line('open','<b>Open</b>','open'):'';
+    return anyone && !o.noOpen && !isPast(y,m,d) && (changed || (s===SLOTS[0] && !list.some(e=>e.course===c) && !closedOn(y,m,d,c,o.edit)))?line('open','<b>Open</b>','open'):'';
   }).join('')+'</div>').join('')+'</div>';
 }
 

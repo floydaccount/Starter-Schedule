@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const code = readFileSync(new URL('../js/typing-rules.js', import.meta.url), 'utf8');
-const { alike, clockText, minutesOf, pickTyped, shiftFrom } = await import('data:text/javascript,' + encodeURIComponent(code));
+const { alike, clockText, minutesOf, needsWord, pickTyped, shiftFrom } = await import('data:text/javascript,' + encodeURIComponent(code));
 const people = [['Wanda', 'off'], ['Xi', 'busy', 'Links Early'], ['Xi M', 'other'], ['Yan', 'other'], ['Yan A', 'free'], ['Yan B', 'free'], ['Zed', 'busy', 'Harbor Late'], ['Zoe', 'free']].map(([name, group, why]) => ({ name, group, why }));
 const pick = (typed, was = null) => pickTyped(typed, people, ['7-3', '7-2', '10-5'], was);
 
@@ -47,4 +47,9 @@ test('hours on the half hour are written the way the schedule has them', () => {
   assert.equal(clockText(450), '7:30 AM');
   assert.equal(clockText(720), '12:00 PM');
   assert.equal(minutesOf('9-float'), null);
+});
+
+test('a note that Google Sheets would turn into a date or a sum needs a word with it', () => {
+  for (const note of ['9:00', '12:00 pm', '1/15', '7-3', '=1+1', 'Jan 5', '2027']) assert.equal(needsWord(note), true, note);
+  for (const note of ['', 'Opens 9:00', '12:00 Shotgun', 'Harbor Closed', 'May the 4th', 'Tourney- 2 tees']) assert.equal(needsWord(note), false, note);
 });

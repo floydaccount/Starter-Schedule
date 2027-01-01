@@ -63,6 +63,10 @@ export function sameYearCopy(year, month, entries){ // after a save: put the sav
   keep('year|'+year, y.value.filter(function(e){ return e.month!==month; }).concat(entries.map(function(e){ return Object.assign({month:month}, e); })));
 }
 
+export function sameNotesCopy(year, month, notes){ // the same for course notes
+  var n=known('notes|'+year); if(n) keep('notes|'+year, n.value.filter(function(x){ return x.month!==month; }).concat(notes));
+}
+
 // ---- small helpers ----
 export function dayOf(e){ return parseInt(String(e.date).split(' ')[1],10); }
 export function byDay(entries, month){
