@@ -10,7 +10,9 @@ var ROLES = {
 };
 // What any key is good for. Everything else needs the scheduler's, also a request that someone adds later and
 // forgets to list here.
-var STARTER_ACTIONS = ['getSchedule', 'getYear', 'getCourseNotes', 'getRequests', 'getRoster', 'saveDaysOff', 'submitRequest'];
+var STARTER_ACTIONS = ['getSchedule', 'getYear', 'getCourseNotes', 'getRequests', 'getRoster', 'saveDaysOff'];
+// How the page before signing in saved. Nothing else uses these, and that page has no key to send.
+var OLD_PAGE_ACTIONS = ['submitRequest', 'clearMonth', 'appendEntries', 'saveCourseNote'];
 // More than for uploads, because all the starters share these tries.
 var MAX_WRONG_SIGN_INS = 20;
 
@@ -27,7 +29,7 @@ function signIn(request) {
 // The answer for a request that isn't allowed, or null if it is
 function refusal(action, key) {
   if (tidy(SETTINGS.REQUIRE_SIGN_IN).toLowerCase() !== 'yes') return null;
-  var role = roleOf(key);
+  var role = OLD_PAGE_ACTIONS.indexOf(action) < 0 && roleOf(key);
   if (!role) return out({status: 'error', code: 'SIGN_IN', message: 'Please sign in first. Nothing was changed.'});
   if (role !== 'scheduler' && STARTER_ACTIONS.indexOf(action) < 0) return out({status: 'error', code: 'NOT_ALLOWED', message: 'Only the scheduler can do that. Nothing was changed.'});
   return null;

@@ -507,10 +507,12 @@ googleTest('Edit Schedule: a month is saved once, never over newer changes, and 
 });
 
 googleTest('Edit Schedule and uploads each keep their own Undo', async () => {
-  await hook('reset', {tabs: TABS, typed: [{tab: SCHEDULE, row: 4, column: 6, text: '9-6'}]});
-  // Sheets turned the shift typed by hand into a date. What the page reads is still a good base.
-  assert.match((await contents())[SCHEDULE][3][5], /^20\d\d-09-0/);
+  await hook('reset', {tabs: TABS, typed: [{tab: SCHEDULE, row: 4, column: 6, text: '9-6'}, {tab: NOTES, row: 2, column: 4, text: '10-2'}]});
+  // Sheets turned the shift and the note typed by hand into dates. What the page reads is still a good base.
+  const {[SCHEDULE]: shiftCells, [NOTES]: noteCells} = await contents();
+  assert.match(shiftCells[3][5] + ' ' + noteCells[1][3], /^20\d\d-09-0\S+ 20\d\d-10-0/);
   const typed = await readMonth();
+  assert.equal(typed.notes[0].note, '10-2');
   const edited = {...typed, notes: EDIT.notes};
   assert.equal((await post(saveEdit(typed, edited))).status, 'success');
   assert.deepEqual(sorted(await readMonth()), sorted(edited));
@@ -618,6 +620,32 @@ googleTest('days off: two people saving at once keep each other\'s, and nothing 
   assert.deepEqual((await days()).requests, {March: {'Ann A': [20], 'Ben B': [1]}, June: {'Cal C': [30]}});
 });
 
+googleTest('text from a request is stored exactly as typed, whichever way it is saved', async () => {
+  // Left alone, Sheets runs the first as a formula and turns the others into a date, a number and so on.
+  const texts = ['=1+1', '10-2', '+5', 'TRUE', '007', '11:00', "'tis", 'Opens late'];
+  const old = params => getJson({month: 'March', year: 2027, ...params}).then(reply => assert.equal(JSON.parse(reply.text).status, 'success'));
+  const kept = async (tab, column, when) => assert.deepEqual((await contents())[tab].slice(1).map(r => r[column]), texts, when);
+  const empty = {shifts: [], notes: []};
+  await hook('reset', {tabs: {[SCHEDULE]: [HEADERS[SCHEDULE]], [NOTES]: [HEADERS[NOTES]], Requests: [HEADERS.Requests], Starters: TABS.Starters}});
+
+  for (const [i, note] of texts.entries()) await old({action: 'saveCourseNote', day: i + 1, course: 'Links', note});
+  await kept(NOTES, 3, 'saveCourseNote');
+  for (const [i, name] of texts.entries()) await old({action: 'submitRequest', name, days: i + 1});
+  await kept('Requests', 0, 'submitRequest');
+  await old({action: 'submitRequest', name: '=1+1', days: 1});
+  assert.equal((await contents()).Requests.length - 1, texts.length, 'the same name is found again');
+  await old({action: 'appendEntries', entries: JSON.stringify(texts.map((name, i) => ({date: 'Mar ' + (i + 1), course: 'Links', slot: 'Early', name, shift: '7-3'})))});
+  await kept(SCHEDULE, 4, 'appendEntries');
+  await old({action: 'clearMonth', month: 'April'});
+  await kept(SCHEDULE, 4, 'clearMonth, which writes the other months again');
+
+  const march = await readMonth();
+  assert.equal((await post(saveEdit(march, empty))).status, 'success');
+  assert.equal((await post(saveEdit(empty, march))).status, 'success');
+  await kept(SCHEDULE, 4, 'saveMonth');
+  await kept(NOTES, 3, 'saveMonth');
+});
+
 googleTest('signing in: keys, roles and the switch', async () => {
   const PASSWORDS = {starter: 'made up for starters', scheduler: 'made up for the scheduler \u00e9'};
   const set = (name, value) => hook('setProperty', {name, value});
@@ -645,23 +673,28 @@ googleTest('signing in: keys, roles and the switch', async () => {
 
   await set('REQUIRE_SIGN_IN', 'yes');
   const before = await contents();
-  const writes = [saveEdit(MARCH, EDIT), undoEdit(MARCH), {action: 'clearMonth', month: 'March', year: 2027}, {action: 'appendEntries', month: 'March', year: 2027, entries: [{date: 'Mar 9', course: 'Links', slot: 'Early', name: 'Ann A', shift: '7-3'}]}, {action: 'saveCourseNote', month: 'March', day: 9, course: 'Links', note: 'x', year: 2027}];
-  const dayOff = {action: 'saveDaysOff', changes: [{year: 2027, month: 'March', name: 'Ann A', add: [9], remove: []}]}, request = {action: 'submitRequest', name: 'Cal C', month: 'May', days: '1,2', year: 2027};
+  const writes = [saveEdit(MARCH, EDIT), undoEdit(EDIT)];
+  const oldPage = [{action: 'clearMonth', month: 'March', year: 2027}, {action: 'appendEntries', month: 'March', year: 2027, entries: [{date: 'Mar 9', course: 'Links', slot: 'Early', name: 'Ann A', shift: '7-3'}]}, {action: 'saveCourseNote', month: 'March', day: 9, course: 'Links', note: 'x', year: 2027}, {action: 'submitRequest', name: 'Cal C', month: 'May', days: '1,2', year: 2027}];
+  const dayOff = {action: 'saveDaysOff', changes: [{year: 2027, month: 'March', name: 'Ann A', add: [9], remove: []}]};
   const signedOut = async body => assert.equal(await code(body), 'SIGN_IN', JSON.stringify(body));
   const [role, expires, sign] = starter.key.split('.');
   const old = await hook('makeKey', {role: 'scheduler', expires: Date.now() - 1000});
   const made = ['scheduler.' + expires + '.' + sign, role + '.' + (Number(expires) + 1) + '.' + sign, role + '.' + expires + '.', 'constructor.' + expires + '.' + sign, old, 5, {}];
-  await Promise.all([...reads, ...writes, dayOff, request].map(signedOut));
-  for (const body of [reads[0], writes[2]]) await Promise.all(made.map(key => signedOut({...body, key})));
-  for (const params of [reads[0], {...reads[0], key: starter.key}, {...writes[2], key: scheduler.key}, {action: 'getRoster', callback: 'cb'}]) assert.match(await get(params), /"code":"SIGN_IN"/);
+  await Promise.all([...reads, ...writes, ...oldPage, dayOff].map(signedOut));
+  // Only the page from before signing in saves these ways, so no key helps.
+  for (const {key} of [starter, scheduler]) await Promise.all(oldPage.map(body => signedOut({...body, key})));
+  for (const body of [reads[0], writes[0]]) await Promise.all(made.map(key => signedOut({...body, key})));
+  for (const params of [reads[0], {...reads[0], key: starter.key}, {...oldPage[0], key: scheduler.key}, {action: 'getRoster', callback: 'cb'}]) assert.match(await get(params), /"code":"SIGN_IN"/);
   for (const write of writes) assert.equal(await code({...write, key: starter.key}), 'NOT_ALLOWED');
   assert.deepEqual(await contents(), before, 'nothing that was refused changed the Sheet');
 
   assert.deepEqual(await posted(starter.key), open);
   assert.deepEqual(await posted(scheduler.key), open);
-  for (const body of [dayOff, request]) assert.equal(await code({...body, key: starter.key}), 'success');
-  for (const body of [writes[0], undoEdit(EDIT), ...writes.slice(2)]) assert.equal(await code({...body, key: scheduler.key}), 'success', body.action);
-  assert.deepEqual(sorted(await readMonth('March', 2027, scheduler.key)), sorted({shifts: [shift(9, 'Links', 'Early', 'Ann A', '7-3')], notes: [...MARCH.notes, {day: 9, course: 'Links', note: 'x'}]}));
+  assert.equal(await code({...dayOff, key: starter.key}), 'success');
+  for (const [body, month] of [[writes[0], EDIT], [writes[1], MARCH]]) {
+    assert.equal(await code({...body, key: scheduler.key}), 'success', body.action);
+    assert.deepEqual(sorted(await readMonth('March', 2027, scheduler.key)), sorted(month));
+  }
   // Uploads keep their own password, and a key is no use there.
   assert.equal(await code(upload('previewUpload', file({}))), 'success');
   assert.equal(await code({...upload('previewUpload', file({})), password: undefined, key: scheduler.key}), 'BAD_PASSWORD');

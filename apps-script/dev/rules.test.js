@@ -266,6 +266,8 @@ test('a month to save is checked, apart from what was there already', () => {
   assert.deepEqual(problemsWith(WAS.shifts, WAS.notes), []);
   assert.deepEqual(problemsWith([...WAS.shifts, shift(28, 'Harbor', 'Early', 'Pat S', '8:30-5')], [note(28, 'Harbor', '=1+1')], ['Pat S']), []);
   assert.deepEqual(problemsWith([]), []);
+  assert.deepEqual(problemsWith([shift(1, 'Links', 'Late', 'Cal C', '9-float')]), [], 'an odd time may stay when the person changes');
+  assert.equal(problemsWith([shift(1, 'Links', 'Early', 'Ben B', '9-float')]).length, 1, 'but not in another spot');
   const wrong = [
     [shift(29, 'Links', 'Early', 'Ann A', '7-3'), 'One of the days is not in February 2027.'],
     [shift(1.5, 'Links', 'Early', 'Ann A', '7-3'), 'One of the days is not in February 2027.'],
@@ -372,15 +374,17 @@ test('who may ask for what, once signing in is required', () => {
   own.roleOf = key => key || null; // signed keys are tested on Google
   const code = (action, key) => { const reply = own.refusal(action, key); return reply && JSON.parse(reply).code; };
   own.out = JSON.stringify;
-  const anyone = ['getSchedule', 'getYear', 'getCourseNotes', 'getRequests', 'getRoster', 'saveDaysOff', 'submitRequest'];
-  const scheduler = ['saveMonth', 'undoMonth', 'clearMonth', 'appendEntries', 'saveCourseNote', 'something new', undefined];
+  const anyone = ['getSchedule', 'getYear', 'getCourseNotes', 'getRequests', 'getRoster', 'saveDaysOff'];
+  const scheduler = ['saveMonth', 'undoMonth', 'something new', undefined];
+  const oldPage = ['submitRequest', 'clearMonth', 'appendEntries', 'saveCourseNote'];
   for (const off of [undefined, '', 'no']) {
     own.SETTINGS = {REQUIRE_SIGN_IN: off};
-    for (const action of [...anyone, ...scheduler]) assert.equal(code(action), null);
+    for (const action of [...anyone, ...scheduler, ...oldPage]) assert.equal(code(action), null);
   }
   own.SETTINGS = {REQUIRE_SIGN_IN: ' Yes '};
   for (const action of anyone) assert.deepEqual([code(action), code(action, 'starter'), code(action, 'scheduler')], ['SIGN_IN', null, null], action);
   for (const action of scheduler) assert.deepEqual([code(action), code(action, 'starter'), code(action, 'scheduler')], ['SIGN_IN', 'NOT_ALLOWED', null], action);
+  for (const action of oldPage) assert.deepEqual([code(action), code(action, 'starter'), code(action, 'scheduler')], ['SIGN_IN', 'SIGN_IN', 'SIGN_IN'], action);
 });
 
 test('a JSON request reaches the older code as text', () => {

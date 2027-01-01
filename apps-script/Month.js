@@ -127,10 +127,13 @@ function readShiftRow(row) { return asShift(storedShift(row)); }
 function readNoteRow(row) { return asNote(storedNote(row)); }
 
 // Everything wrong with the rows that are new or changed. Rows that were on the site already are left alone,
-// because an old shift such as "9-float" must not stop a whole month from being saved.
+// because an old shift such as "9-float" must not stop a whole month from being saved. That time may also stay
+// when someone else gets the shift.
 function checkEdit(edit) {
-  var problems = [], spots = {}, was = {};
+  var problems = [], spots = {}, was = {}, times = {};
+  function timeAt(s) { return [s.day, s.course, s.slot, s.shift].join('|'); }
   edit.base.shifts.concat(edit.base.notes).forEach(function(item) { was[JSON.stringify(item)] = true; });
+  edit.base.shifts.forEach(function(s) { times[timeAt(s)] = true; });
   function isNew(item) { return !was[JSON.stringify(item)]; }
   function checkPlace(item) {
     if (!isDayOf(item.day, edit.month, edit.year)) problems.push('One of the days is not in ' + edit.month + ' ' + edit.year + '.');
@@ -145,6 +148,7 @@ function checkEdit(edit) {
     var where = dayLabel(edit.month, s.day) + ', ' + s.course + ': ';
     if (SLOTS.indexOf(s.slot) < 0) problems.push(where + '"' + s.slot + '" is not Early or Late.');
     checkName(s.name, function(text) { problems.push(where + text); });
+    if (times[timeAt(s)]) return;
     if (!s.shift) problems.push(where + s.name + ' has no shift time.');
     // Without "am" or spaces, because the site counts hours from times such as 7-3 and 8:30-5.
     else if (!isShiftTime(s.shift) || /[^\d:-]/.test(s.shift)) problems.push(where + '"' + s.shift + '" can\'t be read as a shift time. Please write it like 7-3 or 8:30-5.');

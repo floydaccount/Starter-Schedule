@@ -170,7 +170,7 @@ function handleAction(e) {
       // to the Sheet takes time.
       if (dayArray.length) {
         var newRows = dayArray.map(function(day) {
-          return [name, month, day, new Date().toLocaleString(), year === null ? '' : year];
+          return [asTypedText(name), asTypedText(month), day, new Date().toLocaleString(), year === null ? '' : year];
         });
         var short = data.length + newRows.length - sheet.getMaxRows();
         if (short > 0) sheet.insertRowsAfter(sheet.getMaxRows(), short);
@@ -230,7 +230,7 @@ function handleAction(e) {
         }
       }
       sheet.clearContents();
-      sheet.getRange(1, 1, keepRows.length, keepRows[0].length).setValues(keepRows);
+      sheet.getRange(1, 1, keepRows.length, keepRows[0].length).setValues(keepRows.map(function(row) { return row.map(asTypedText); }));
       return out({status:'success', kept:keepRows.length-1});
     }
 
@@ -256,7 +256,7 @@ function handleAction(e) {
       });
       if (newRows.length > 0) {
         var lastRow = sheet.getLastRow();
-        sheet.getRange(lastRow + 1, 1, newRows.length, 7).setValues(newRows);
+        sheet.getRange(lastRow + 1, 1, newRows.length, 7).setValues(newRows.map(function(row) { return row.map(asTypedText); }));
       }
       return out({status:'success', saved:newRows.length});
     }
@@ -275,7 +275,8 @@ function handleAction(e) {
     if (action === 'getCourseNotes') {
       var sheet = ss.getSheetByName('Course Notes');
       if (!sheet) return out({status:'success', notes:[]});
-      var data = sheet.getDataRange().getValues();
+      // A note such as "10-2" may have become a date in the Sheet, so give the text people see there.
+      var data = withoutDates(sheet.getDataRange(), 4);
       var notes = [];
       var month = params.month || '';
       for (var i = 1; i < data.length; i++) {
@@ -308,7 +309,7 @@ function handleAction(e) {
         }
       }
       if (note) {
-        sheet.appendRow([month, day, course, note, saveYear]);
+        sheet.appendRow([month, day, course, note, saveYear].map(asTypedText));
       }
       return out({status:'success'});
     }
