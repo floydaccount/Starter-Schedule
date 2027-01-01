@@ -35,7 +35,7 @@ function hoursTable(){
 }
 function offTable(){ // who asked off, and who works
   const {year,month}=ui, days=count(year,month), all=monthShifts(year,month), map=hoursMap(year), list=names().filter(n=>all.some(e=>e.name===n) || days.some(d=>isOff(year,month,n,d)));
-  return `<table class="rows grid"><thead><tr><th>Starter</th>${days.map(d=>`<th>${DAYS[dateOf(year,month,d).getDay()].slice(0,2)}<br>${d}</th>`).join('')}<th>Hours</th></tr></thead><tbody>${list.map(n=>`<tr><th>${esc(n)}</th>${days.map(d=>{ const e=all.find(x=>x.name===n && dayOf(x)===d); return isOff(year,month,n,d)?`<td class="is-off">Off${e?'<br>'+esc(e.shift||'?'):''}</td>`:`<td class="${e?e.course.toLowerCase():''}">${e?esc(e.shift||'?'):''}</td>`; }).join('')}<td>${hours((map[n]||{})[month])}</td></tr>`).join('')}</tbody></table>`;
+  return `<table class="rows grid"><thead><tr><th>Starter</th>${days.map(d=>`<th>${DAYS[dateOf(year,month,d).getDay()].slice(0,2)}<br>${d}</th>`).join('')}<th>Hours</th></tr></thead><tbody>${list.map(n=>`<tr><th>${esc(n)}</th>${days.map(d=>{ const e=all.find(x=>x.name===n && dayOf(x)===d); return isOff(year,month,n,d)?`<td class="is-off">Off${e?'<br>'+esc(e.shift||'?'):''}</td>`:`<td class="${e?e.course.toLowerCase():''}">${e?esc(e.shift||'?'):''}</td>`; }).join('')}<td>${hours((map[n]||{})[month]).replace('h','')}</td></tr>`).join('')}</tbody></table>`;
 }
 
 export const hasPaper=()=>!unread(ui.year) && (ui.tab==='hours' || (ui.tab==='off' && ui.role==='admin') || (['my','schedule','edit'].includes(ui.tab) && (ui.tab!=='my' || !!ui.who) && monthShifts(ui.year,ui.month,ui.tab==='edit').length>0));

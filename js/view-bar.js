@@ -38,18 +38,18 @@ function scheduleBar(){
 // The scheduler may not look at Days Off again once a month is posted
 export function posted(){
   const months=ui.role==='admin'?[]:[...new Set(offChanges().filter(c=>yearShifts(c.year).some(e=>e.month===c.month)).map(c=>c.month))];
-  return months.length?` ${months.join(' and ')} ${months.length===1?'is':'are'} already posted, so tell the scheduler too.`:'';
+  return months.length?`${months.join(' and ')} ${months.length===1?'is':'are'} already posted, so tell the scheduler too.`:'';
 }
 function offBar(){
   const n=offCount(), s=ui.off.save, still=n===1?'The day is still marked here.':'The days are still marked here.';
   const say={
-    saving:'Saving… keep this page open.', saved:`Saved at ${clock(ui.off.at)}.${ui.role==='admin'?'':ui.off.posted || ' The scheduler sees it now.'}`,
+    saving:'Saving… keep this page open.', saved:`Saved at ${clock(ui.off.at)}.${ui.role==='admin' || ui.off.posted?'':' The scheduler sees it now.'}`,
     NOT_SENT:`Not saved. No connection. ${still}`, BUSY:`Not saved. Someone else is saving right now. ${still} Try again in a minute.`,
     UNSURE:`The website didn’t answer, so it isn’t certain that this was saved. ${still} Try again.`, PARTIAL:`The save stopped partway. ${still} Try again.`,
     INVALID:`${/nothing (was|has been) saved/i.test(ui.off.why)?'':'Not saved. '}${ui.off.why} ${still}`
-  }[s] || (n?(n===1?'1 day':n+' days')+' not saved.'+posted():'');
+  }[s] || (n?(n===1?'1 day':n+' days')+' not saved.':'');
   if(!say) return null;
-  return {say, look:s==='saved'?'good':/^[A-Z]/.test(s)?'bad':'', buttons:s==='saving'?'':s==='saved'?link('offClose','Close'):link('offDiscard','Discard')+btn('offSave',s?'Try again':'Save')};
+  return {say, also:s==='saved'?ui.off.posted:s?'':posted(), look:s==='saved'?'good':/^[A-Z]/.test(s)?'bad':'', buttons:s==='saving'?'':s==='saved'?link('offClose','Close'):link('offDiscard','Discard')+btn('offSave',s?'Try again':'Save')};
 }
 
 const AGAIN='Try again', busyNow='Someone else is saving right now. Try again in a minute.', plainly=(why,then)=>/nothing (was|has)/i.test(why)?why:why+' '+then; // the script's reason, and what it means unless that is in it already

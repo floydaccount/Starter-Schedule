@@ -85,7 +85,7 @@ function drawStatus(){
 }
 function drawSave(){
   const b=bar(), box=$('save-bar'); box.hidden=!b.say; box.className=b.look || '';
-  put('save-bar',b.say?`<span role="status">${esc(b.say)}</span>${b.buttons}`:'');
+  put('save-bar',b.say?`<span role="status">${esc(b.say)}</span>${b.also?`<small role="status">${esc(b.also)}</small>`:''}${b.buttons}`:'');
   document.body.classList.toggle('has-bar',!box.hidden);
 }
 
