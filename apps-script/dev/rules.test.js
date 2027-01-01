@@ -253,9 +253,93 @@ test('the starter list is seeded without nicknames', () => {
   for (const name of Object.keys(nicknames)) assert.ok(names.includes(name), name);
 });
 
+// ---------- Edit Schedule ----------
+
+const shift = (day, course, slot, name, time) => ({day, course, slot, name, shift: time});
+const note = (day, course, text) => ({day, course, note: text});
+const WAS = {shifts: [shift(1, 'Links', 'Early', 'Ann A', '7-3'), shift(1, 'Links', 'Late', 'Ben B', '9-float')], notes: [note(1, 'Links', 'Opens late')]};
+function problemsWith(shifts, notes = [], newStarters = [], month = 'February') {
+  return plain(backend.checkEdit({month, year: 2027, base: backend.asMonth(WAS), next: backend.asMonth({shifts, notes}), newStarters}));
+}
+
+test('a month to save is checked, apart from what was there already', () => {
+  assert.deepEqual(problemsWith(WAS.shifts, WAS.notes), []);
+  assert.deepEqual(problemsWith([...WAS.shifts, shift(28, 'Harbor', 'Early', 'Pat S', '8:30-5')], [note(28, 'Harbor', '=1+1')], ['Pat S']), []);
+  assert.deepEqual(problemsWith([]), []);
+  const wrong = [
+    [shift(29, 'Links', 'Early', 'Ann A', '7-3'), 'One of the days is not in February 2027.'],
+    [shift(1.5, 'Links', 'Early', 'Ann A', '7-3'), 'One of the days is not in February 2027.'],
+    [shift('', 'Links', 'Early', 'Ann A', '7-3'), 'One of the days is not in February 2027.'],
+    [null, 'One of the days is not in February 2027.'],
+    [shift(2, 'Ocean', 'Early', 'Ann A', '7-3'), 'Feb 2: "Ocean" is not a course.'],
+    [shift(2, 'Links', 'Noon', 'Ann A', '7-3'), 'Feb 2, Links: "Noon" is not Early or Late.'],
+    [shift(2, 'Links', 'Early', ' ', '7-3'), 'Feb 2, Links: A name is empty.'],
+    [shift(2, 'Links', 'Early', 'Ann, Ben', '7-3'), 'Feb 2, Links: Ann, Ben can\'t be used, because a name can\'t contain < > " | or a comma.'],
+    [shift(2, 'Links', 'Early', 'Ann A', ''), 'Feb 2, Links: Ann A has no shift time.'],
+    ...['7', '9-float', '7am-3pm', '7 - 3', '13-5', '7-3 9-6'].map(time => [shift(2, 'Links', 'Early', 'Ann A', time), `Feb 2, Links: "${time}" can't be read as a shift time. Please write it like 7-3 or 8:30-5.`]),
+    [shift(1, 'Links', 'Late', 'Cal C', '9-6'), 'Feb 1, Links Late: there is room for one person, not Ben B and Cal C.'],
+    [shift(1, 'Links', 'Early', 'Ann A', '7-2'), 'Feb 1, Links Early: Ann A is there twice.']
+  ];
+  for (const [row, message] of wrong) assert.deepEqual(problemsWith([...WAS.shifts, row]), [message], JSON.stringify(row));
+  assert.deepEqual(problemsWith([], [note(30, 'Links', 'x'), note(3, 'Both', 'x')], ['']), ['One of the days is not in February 2027.', 'Feb 3: "Both" is not a course.', 'A name is empty.']);
+});
+
+test('a month that is not all there is never read as an empty month', () => {
+  const whole = {month: 'March', year: 2027, base: WAS, ...WAS};
+  assert.equal(backend.readEdit(whole).next.shifts.length, 2);
+  const wrong = [{month: 'Mar'}, {year: 'x'}, {year: 20277}, {year: undefined}, {base: undefined}, {base: {shifts: []}}, {shifts: undefined}, {notes: undefined}, {shifts: 'none'}];
+  for (const change of wrong) assert.throws(() => backend.readEdit({...whole, ...change}), {uploadCode: 'INVALID'}, JSON.stringify(change));
+});
+
+test('comparing two versions of a month ignores the order, extra spaces and empty notes', () => {
+  const same = (a, b) => backend.sameMonth(backend.asMonth(a), backend.asMonth(b));
+  const twoNotes = {...WAS, notes: [...WAS.notes, note(1, 'Links', 'Carts off')]};
+  assert.ok(same(twoNotes, {...WAS, notes: twoNotes.notes.slice().reverse()}));
+  assert.ok(!same(twoNotes, WAS), 'a second note in one place counts');
+  const other = {shifts: [{shift: ' 9-float', name: 'Ben  B', slot: 'Late', course: 'Links', day: '1', date: 'Feb 1'}, WAS.shifts[0]], notes: [note(2, 'Links', ''), note(1, 'Links', 'Opens\nlate')]};
+  assert.ok(same(WAS, other));
+  assert.ok(!same(WAS, {...WAS, notes: []}));
+  assert.ok(!same(WAS, {...WAS, shifts: [WAS.shifts[0], {...WAS.shifts[1], shift: '9-5'}]}));
+});
+
+test('saving a month changes only the rows that differ', () => {
+  const row = (day, course, slot, name, time, month = 'March', old = '') => [day, month, course, slot, name, time && 'S:' + time, 2027, old];
+  const rows = [row(1, 'Links', 'Early', 'Ann A', '7-3', 'February'), row(1, 'Links', 'Early', 'Ann A', '7-3', 'March', 'Ann'), row(1, 'Links', 'Early', 'Ann A', '8-4'), row(2, 'Links', 'Early', 'Ben B', '7-3'), row(1, 'Links', 'Early', 'Ann A', '7-3', 'April')];
+  const table = {name: 'Assigned Schedule', width: 8, rows};
+  const edited = shifts => plain(backend.editRows(table, 'March', 2027, backend.asMonth({shifts, notes: []}).shifts, backend.readShiftRow, s => [s.day, 'March', s.course, s.slot, s.name, 'S:' + s.shift, 2027]));
+  assert.deepEqual(edited([shift(2, 'Links', 'Early', 'Cal C', '7-3'), shift(1, 'Harbor', 'Early', 'Dee D', '7-3'), shift(1, 'Links', 'Late', 'Ben B', '9-6'), shift(1, 'Links', 'Early', 'Ann A', '7-3')]),
+    [rows[0], rows[1], row(1, 'Links', 'Late', 'Ben B', '9-6').slice(0, 7), row(1, 'Harbor', 'Early', 'Dee D', '7-3').slice(0, 7), row(2, 'Links', 'Early', 'Cal C', '7-3').slice(0, 7), rows[4]]);
+  assert.deepEqual(edited([]), [rows[0], rows[4]]);
+
+  // Rows the site can't show stay, and don't count when two versions are compared.
+  const odd = [row('1/5/2027', 'Links', 'Early', 'Ann A', '7-3'), row(3, 'Links', 'Early', '', '7-3')];
+  table.rows = [...odd, ...rows];
+  assert.deepEqual(edited([]), [...odd, rows[0], rows[4]]);
+  const seen = {shifts: [WAS.shifts[0], shift(1767225600000, 'Links', 'Early', 'Ann A', '7-3')], notes: []};
+  const edit = backend.readEdit({month: 'March', year: 2027, base: seen, ...seen});
+  assert.deepEqual(plain([edit.base.shifts, edit.next.shifts]), [[WAS.shifts[0]], [WAS.shifts[0]]]);
+});
+
+test('uploads and Edit Schedule keep their own backups', () => {
+  const old = Array.from({length: 5}, (_, i) => ['upload ' + i, 'March', 2027, 0, 0, '[]', '[]']); // from before there was a "Made by" column
+  const april = ['april', 'April', 2027, 0, 0, '[]', '[]', 'Edit Schedule'];
+  const add = (rows, maker) => plain(backend.addBackup(rows, 'March', 2027, [], [], maker));
+  const names = rows => rows.map(r => r[7] && r[1] === 'March' ? r[7] : r[0]);
+  const saved = add(add([...old, april], 'Edit Schedule'), 'Edit Schedule');
+  assert.deepEqual(names(saved), ['upload 0', 'upload 1', 'upload 2', 'upload 3', 'upload 4', 'april', 'Edit Schedule']);
+  assert.deepEqual(names(add(saved, 'Upload')), ['upload 1', 'upload 2', 'upload 3', 'upload 4', 'april', 'Edit Schedule', 'Upload']);
+  assert.equal(backend.newestBackup(saved, 'March', 2027, 'Upload')[0], 'upload 4');
+});
+
+test('a new starter is listed once, in any spelling', () => {
+  const roster = {table: {rows: [['Ann A', '', ''], ['Ben B', 'Benny, Benn', '']], width: 3}};
+  const added = plain(backend.addStarters(roster, ['ann a.', 'BENN', 'Pat S', 'pat s']));
+  assert.deepEqual(added.rows, [...roster.table.rows, ['Pat S', '', '']]);
+});
+
 test('only the live files can be uploaded by clasp', () => {
   const lines = fs.readFileSync(path.join(__dirname, '../.claspignore'), 'utf8').split(/\r?\n/).filter(Boolean);
-  assert.deepEqual(lines, ['**/**', '!appsscript.json', '!Code.js', '!Xlsx.js', '!Parser.js', '!Upload.js', '!Names.js']);
+  assert.deepEqual(lines, ['**/**', '!appsscript.json', '!Code.js', '!Xlsx.js', '!Parser.js', '!Upload.js', '!Names.js', '!Month.js']);
 });
 
 // ---------- The real workbooks, when they are on this computer ----------

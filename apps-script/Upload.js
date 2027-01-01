@@ -6,9 +6,12 @@
 var SCHEDULE_HEADER = ['DayNum', 'Month', 'Course', 'Slot', 'Name', 'Shift', 'Year'];
 var NOTES_HEADER = ['Month', 'Day', 'Course', 'Note', 'Year'];
 var STARTERS_HEADER = ['Name', 'Also written as', 'Not the same as'];
-var BACKUPS_HEADER = ['Saved at', 'Month', 'Year', 'Shifts', 'Notes', 'Schedule rows', 'Note rows'];
+var BACKUPS_HEADER = ['Saved at', 'Month', 'Year', 'Shifts', 'Notes', 'Schedule rows', 'Note rows', 'Made by'];
 
-var BACKUPS_KEPT = 5;
+// What a backup was made for. Uploads and Edit Schedule each have their own Undo, so neither pushes out the
+// other's backups. Backups from before there was a "Made by" column are from uploads.
+var UPLOADED = 'Upload', EDITED = 'Edit Schedule';
+var BACKUPS_KEPT = {'Upload': 5, 'Edit Schedule': 1};
 var LOCK_WAIT_MS = 25000;
 var UPLOAD_PARTIAL = 'The save stopped partway through, so this month may be mixed up on the site. Press Undo to go back to the earlier version, or Publish again to finish.';
 var MAX_WRONG_PASSWORDS = 5;
@@ -41,8 +44,13 @@ var PASSWORD_ACTIONS = {
   saveNames: function(request) { return saveNames(request); },
   undoNames: function(request) { return undoNames(request); }
 };
+// Saving from Edit Schedule asks for no password yet, like the older ways to save a month.
+var OPEN_ACTIONS = {
+  saveMonth: function(request) { return saveMonth(request); },
+  undoMonth: function(request) { return undoMonth(request); }
+};
 
-// The upload or names request in a POST body, or null. The password is only ever accepted here, never from a URL.
+// The upload, names or Edit Schedule request in a POST body, or null. The password is only ever accepted here, never from a URL.
 function uploadRequest(e) {
   var body = null;
   try {
@@ -50,11 +58,12 @@ function uploadRequest(e) {
   } catch (err) {
     // Not JSON, so not an upload. Don't log err: its message can quote the body.
   }
-  return body && Object.keys(PASSWORD_ACTIONS).indexOf(body.action) >= 0 ? body : null;
+  return body && Object.keys(PASSWORD_ACTIONS).concat(Object.keys(OPEN_ACTIONS)).indexOf(body.action) >= 0 ? body : null;
 }
 
 function handleUpload(request) {
   return answer(function() {
+    if (OPEN_ACTIONS[request.action]) return OPEN_ACTIONS[request.action](request);
     checkPassword(request.password);
     return PASSWORD_ACTIONS[request.action](request);
   });
@@ -124,16 +133,8 @@ function publishUpload(request) {
       return reply;
     }
 
-    // If the last save of this month stopped partway, the Sheet holds a mixture. The backup from before it is the
-    // one Undo needs, so keep that and don't back up the mixture.
-    var table = readTable(ss, 'Backups', BACKUPS_HEADER);
-    var backup = unfinishedBackup(table.rows, month, year);
-    var backups = [];
-    if (!backup) {
-      backups = [{table: table, rows: addBackup(table.rows, month, year, upload.schedule, upload.notes), role: 'undo'}];
-      backup = newestBackup(backups[0].rows, month, year);
-    }
-    saveMonth(month, year, backup, backups.concat([
+    var kept = backUpMonth(readTable(ss, 'Backups', BACKUPS_HEADER), month, year, upload.schedule, upload.notes, UPLOADED);
+    writeMonth(month, year, kept.backup, kept.changes.concat([
       {table: upload.schedule, rows: replaceMonth(upload.schedule, month, year, upload.next.shifts.map(function(s) {
         return [s.day, month, s.course, s.slot, s.name, 'S:' + s.shift, year];
       }))},
@@ -141,7 +142,7 @@ function publishUpload(request) {
         return [month, n.day, n.course, n.note, year];
       }))},
       roster
-    ]));
+    ]), UPLOAD_PARTIAL);
     return reply;
   });
 }
@@ -151,17 +152,9 @@ function undoUpload(request) {
   return withLock(function() {
     var ss = openSchedule();
     var month = String(request.month), year = Number(request.year);
-    var backup = newestBackup(readTable(ss, 'Backups', BACKUPS_HEADER).rows, month, year);
+    var backup = newestBackup(readTable(ss, 'Backups', BACKUPS_HEADER).rows, month, year, UPLOADED);
     if (!backup) fail('NO_BACKUP', 'There is no earlier version of that month to go back to.');
-    var shifts = JSON.parse(backup[5]), notes = JSON.parse(backup[6]);
-    var schedule = readTable(ss, 'Assigned Schedule', SCHEDULE_HEADER);
-    var noteTable = readTable(ss, 'Course Notes', NOTES_HEADER);
-    if (shifts.some(function(r) { return r.length > schedule.width; })) oldNameColumn(schedule);
-    saveMonth(month, year, backup, [
-      {table: schedule, rows: replaceMonth(schedule, month, year, shifts)},
-      {table: noteTable, rows: replaceMonth(noteTable, month, year, notes)}
-    ]);
-    return {status: 'success', restored: shifts.length, notesRestored: notes.length};
+    return restoreMonth(readTable(ss, 'Assigned Schedule', SCHEDULE_HEADER), readTable(ss, 'Course Notes', NOTES_HEADER), month, year, backup, UPLOAD_PARTIAL);
   });
 }
 
@@ -239,18 +232,22 @@ function uploadedMonth(days) {
 function storedMonth(schedule, notes, month, year) {
   var seen = {};
   return {
-    shifts: schedule.rows.filter(isScheduleOf(month, year)).map(function(r) {
-      return {day: Number(r[0]), course: String(r[2]), slot: String(r[3]), name: String(r[4]), shift: String(r[5]).replace(/^S:/, '')};
-    }).filter(function(s) {
+    shifts: schedule.rows.filter(isScheduleOf(month, year)).map(storedShift).filter(function(s) {
       var key = [s.day, s.course, s.slot, s.name].join('|');
       if (!(s.day > 0) || !s.name || seen[key]) return false;
       seen[key] = true;
       return true;
     }),
-    notes: notes.rows.filter(isNoteOf(month, year)).map(function(r) {
-      return {day: Number(r[1]), course: String(r[2]), note: String(r[3])};
-    })
+    notes: notes.rows.filter(isNoteOf(month, year)).map(storedNote)
   };
+}
+
+function storedShift(r) {
+  return {day: Number(r[0]), course: String(r[2]), slot: String(r[3]), name: String(r[4]), shift: String(r[5]).replace(/^S:/, '')};
+}
+
+function storedNote(r) {
+  return {day: Number(r[1]), course: String(r[2]), note: String(r[3])};
 }
 
 function sameMonth(a, b) {
@@ -427,7 +424,6 @@ function readTable(ss, name, header) {
   return {
     ss: ss,
     name: name,
-    yearColumn: header.indexOf('Year'),
     sheet: sheet,
     header: fitWidth(rows[0] || [], width).map(function(cell, i) { return cell || header[i] || ''; }),
     width: width,
@@ -463,8 +459,13 @@ function isNoteOf(month, year) {
   return function(r) { return String(r[0]) === month && rowYear(r[4]) === year; };
 }
 
-function isBackupOf(month, year) {
-  return function(r) { return String(r[1]) === month && Number(r[2]) === year; };
+// maker is UPLOADED or EDITED, or left out for both
+function isBackupOf(month, year, maker) {
+  return function(r) { return String(r[1]) === month && Number(r[2]) === year && (!maker || madeBy(r) === maker); };
+}
+
+function madeBy(backup) {
+  return backup[7] === EDITED ? EDITED : UPLOADED;
 }
 
 function monthRows(table, month, year) {
@@ -477,30 +478,40 @@ function replaceMonth(table, month, year, newRows) {
   return table.rows.filter(function(r) { return old.indexOf(r) < 0; }).concat(newRows);
 }
 
-function newestBackup(rows, month, year) {
-  return rows.filter(isBackupOf(month, year)).pop();
+function newestBackup(rows, month, year, maker) {
+  return rows.filter(isBackupOf(month, year, maker)).pop();
 }
 
-function addBackup(rows, month, year, schedule, notes) {
-  var shifts = monthRows(schedule, month, year);
-  var noteRows = monthRows(notes, month, year);
-  var older = rows.filter(isBackupOf(month, year));
-  var dropped = older.slice(0, Math.max(0, older.length - BACKUPS_KEPT + 1));
+// The backup that Undo needs for a change to this month, and the tab to save with it, if it is new.
+// If the last save of this month stopped partway, the Sheet holds a mixture. Undo needs the version from before
+// that, so the mixture itself is never backed up.
+function backUpMonth(table, month, year, schedule, notes, maker) {
+  var unfinished = unfinishedBackup(table.rows, month, year);
+  if (unfinished && madeBy(unfinished) === maker) return {backup: unfinished, changes: []};
+  var rows = unfinished
+    ? addBackup(table.rows, month, year, JSON.parse(unfinished[5]), JSON.parse(unfinished[6]), maker)
+    : addBackup(table.rows, month, year, monthRows(schedule, month, year), monthRows(notes, month, year), maker);
+  return {backup: rows[rows.length - 1], changes: [{table: table, rows: rows, role: 'undo'}]};
+}
+
+function addBackup(rows, month, year, shifts, noteRows, maker) {
+  var older = rows.filter(isBackupOf(month, year, maker));
+  var dropped = older.slice(0, Math.max(0, older.length - BACKUPS_KEPT[maker] + 1));
   var savedAt = Utilities.formatDate(new Date(), 'America/New_York', 'yyyy-MM-dd HH:mm:ss');
   return rows.filter(function(r) { return dropped.indexOf(r) < 0; })
-    .concat([[savedAt, month, year, shifts.length, noteRows.length, JSON.stringify(shifts), JSON.stringify(noteRows)]]);
+    .concat([[savedAt, month, year, shifts.length, noteRows.length, JSON.stringify(shifts), JSON.stringify(noteRows), maker]]);
 }
 
 // Saves a month and its notes. backup is the one that holds the month as it was.
 // While this runs, a Script Property names that backup. It stays there if the save stops partway, even when
-// Google cuts the script off, so that the next publish knows the month on the Sheet is a mixture.
-function saveMonth(month, year, backup, changes) {
+// Google cuts the script off, so that the next save knows the month on the Sheet is a mixture.
+function writeMonth(month, year, backup, changes, partialMessage) {
   var properties = PropertiesService.getScriptProperties();
   var key = unfinishedKey(month, year);
   var earlier = properties.getProperty(key);
   properties.setProperty(key, String(backup[0]));
   try {
-    saveTables(changes);
+    saveTables(changes, partialMessage);
   } catch (err) {
     // The rows were put back, so the month is as whole, or as mixed, as it was before.
     if (err.uploadCode !== 'PARTIAL') {
@@ -512,15 +523,25 @@ function saveMonth(month, year, backup, changes) {
   forgetUnfinished(month, year);
 }
 
+// Puts a month back as it is in one of its backups
+function restoreMonth(schedule, notes, month, year, backup, partialMessage) {
+  var shifts = JSON.parse(backup[5]), noteRows = JSON.parse(backup[6]);
+  if (shifts.some(function(r) { return r.length > schedule.width; })) oldNameColumn(schedule);
+  writeMonth(month, year, backup, [
+    {table: schedule, rows: replaceMonth(schedule, month, year, shifts)},
+    {table: notes, rows: replaceMonth(notes, month, year, noteRows)}
+  ], partialMessage);
+  return {status: 'success', restored: shifts.length, notesRestored: noteRows.length};
+}
+
 function unfinishedKey(month, year) {
   return 'unfinished ' + month + ' ' + year;
 }
 
 // The backup from before a save that stopped partway, or null if the month on the Sheet is whole
 function unfinishedBackup(backups, month, year) {
-  var newest = newestBackup(backups, month, year);
   var savedAt = PropertiesService.getScriptProperties().getProperty(unfinishedKey(month, year));
-  return newest && String(newest[0]) === savedAt ? newest : null;
+  return backups.filter(isBackupOf(month, year)).filter(function(r) { return String(r[0]) === savedAt; }).pop() || null;
 }
 
 // Called once a month is whole again. year null means every year. The save itself went well by then,
@@ -546,7 +567,7 @@ function saveTables(changes, partialMessage) {
       change.rows = change.rows.map(function(r) { return fitWidth(r, table.width); });
       started.push(change);
       if (!table.sheet) table.sheet = table.ss.insertSheet(table.name, table.ss.getSheets().length);
-      writeRows(table.sheet, [table.header].concat(change.rows), table.original.length, table.yearColumn);
+      writeRows(table.sheet, [table.header].concat(change.rows), table.original.length);
     });
     SpreadsheetApp.flush();
     changes.forEach(checkSaved);
@@ -564,7 +585,7 @@ function putBack(started, cause, partialMessage) {
     // While the schedule is broken, leave in place what Undo needs.
     if (change.role === 'undo' && broken) return;
     try {
-      if (table.original.length) writeRows(table.sheet, table.original.map(function(r) { return fitWidth(r, table.width); }), change.rows.length + 1, table.yearColumn);
+      if (table.original.length) writeRows(table.sheet, table.original.map(function(r) { return fitWidth(r, table.width); }), change.rows.length + 1);
       else if (table.sheet) table.ss.deleteSheet(table.sheet);
       SpreadsheetApp.flush();
     } catch (err) {
@@ -576,15 +597,15 @@ function putBack(started, cause, partialMessage) {
 }
 
 // Writes over the old rows in one go, then clears only what is left below. The tab is never empty in between.
-// In a column formatted as dates a year would turn into a date, so years get a plain number format.
-function writeRows(sheet, rows, oldCount, yearColumn) {
+// Dates are only ever written as text. A cell that was formatted as a date would turn a day or a year into one,
+// so the cells lose that format.
+function writeRows(sheet, rows, oldCount) {
   var width = rows[0].length;
   var short = rows.length - sheet.getMaxRows();
   if (short > 0) sheet.insertRowsAfter(sheet.getMaxRows(), short);
   var narrow = width - sheet.getMaxColumns();
   if (narrow > 0) sheet.insertColumnsAfter(sheet.getMaxColumns(), narrow);
-  if (yearColumn >= 0) sheet.getRange(1, yearColumn + 1, rows.length, 1).setNumberFormat('0');
-  sheet.getRange(1, 1, rows.length, width).setValues(rows.map(function(row) { return row.map(asTypedText); }));
+  sheet.getRange(1, 1, rows.length, width).setNumberFormat('General').setValues(rows.map(function(row) { return row.map(asTypedText); }));
   if (oldCount > rows.length) sheet.getRange(rows.length + 1, 1, oldCount - rows.length, width).clearContent();
 }
 

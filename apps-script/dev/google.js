@@ -44,6 +44,7 @@ async function push() {
   write('Xlsx.js', read('Xlsx.js'));
   write('Parser.js', read('Parser.js'));
   write('Names.js', read('Names.js'));
+  write('Month.js', read('Month.js'));
   write('TestHooks.js', `var TEST_PASSWORD_ = ${JSON.stringify(PASSWORD)};\nvar PUSHED_ = '${version}';\n` + fs.readFileSync(path.join(__dirname, 'TestHooks.js'), 'utf8'));
 
   const fixtures = fixturesFolder();

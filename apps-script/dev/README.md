@@ -6,9 +6,9 @@ Nothing in this folder is ever uploaded to the live script: `.claspignore` allow
 
 | Command | What it covers |
 |---|---|
-| `node --test apps-script/dev/rules.test.js` | Reading the workbook, the schedule rules, the list of changes. Runs in Node in under a second. |
+| `node --test apps-script/dev/rules.test.js` | Reading the workbook, the schedule rules, the list of changes, and the checks on a month saved from Edit Schedule. Runs in Node in under a second. |
 | `node --test apps-script/dev/names.test.js` | Clean Up Names: suggestions, things to check, and what a change does to each row. Runs in Node in under a second. |
-| `node --test apps-script/dev/google.test.js` | Saving, undo, backups, passwords, locks, and the old actions compared with the live script. Runs on real Google Apps Script with a real Sheet, and takes several minutes. |
+| `node --test apps-script/dev/google.test.js` | Saving from uploads, Clean Up Names and Edit Schedule, undo, backups, passwords, locks, and the old actions compared with the live script. Runs on real Google Apps Script with a real Sheet, and takes several minutes. |
 
 There is no imitation of Google's services here. Behaviour we would have guessed wrong, such as what
 `Utilities.unzip` does with a damaged file, is tested against Google itself. One rule came from that: never write a

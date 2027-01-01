@@ -57,14 +57,19 @@ function reset_(tabs) {
   SpreadsheetApp.flush();
 }
 
+// Types into cells as a person would, so Sheets may turn the text into a date or a number. typed: [{tab, row, column, text}]
+function type_(typed) {
+  (typed || []).forEach(function(cell) { sheet_().getSheetByName(cell.tab).getRange(cell.row, cell.column).setValue(cell.text); });
+}
+
 // Runs an upload with its nth write failing, before or after that write reaches the Sheet
 function withBrokenWrite_(request, n, when, forGood) {
   var realWrite = writeRows;
   var count = 0;
-  writeRows = function(sheet, rows, oldCount, yearColumn) {
+  writeRows = function(sheet, rows, oldCount) {
     count++;
     if ((count === n && when === 'before') || (count > n && forGood)) throw new Error('broken on purpose');
-    realWrite(sheet, rows, oldCount, yearColumn);
+    realWrite(sheet, rows, oldCount);
     if (count === n) { SpreadsheetApp.flush(); throw new Error('broken on purpose'); }
   };
   try {
@@ -90,7 +95,7 @@ function ask_(handler, params) {
 var TESTS_ = {
   version: function() { return PUSHED_; },
   contents: contents_,
-  reset: function(body) { reset_(body.tabs); return true; },
+  reset: function(body) { reset_(body.tabs); type_(body.typed); return true; },
 
   setProperty: function(body) {
     var properties = PropertiesService.getScriptProperties();
@@ -216,7 +221,7 @@ var TESTS_ = {
       var before = contents_();
       var replies = steps.map(function(step) {
         var request = body.requests[step.request];
-        if (!request.password) return ask_(handleRequest, request);
+        if (!request.password && !OPEN_ACTIONS[request.action]) return ask_(handleRequest, request);
         return step.write ? withBrokenWrite_(request, step.write, 'after', step.forGood) : JSON.parse(handleUpload(request).getContent());
       });
       var last = replies[replies.length - 1];
@@ -229,7 +234,7 @@ var TESTS_ = {
   compareWithLive: function(body) {
     function run(handler) {
       reset_(body.tabs);
-      (body.typed || []).forEach(function(cell) { sheet_().getSheetByName(cell.tab).getRange(cell.row, cell.column).setValue(cell.text); });
+      type_(body.typed);
       return body.requests.map(function(params, i) {
         var reply = ask_(handler, params);
         var next = body.requests[i + 1];
