@@ -4,7 +4,7 @@ import { COURSES, daysIn } from './data.js';
 import { changes, copy, setNote, setShift } from './edit.js';
 import { esc } from './escape.js';
 import { needsWord, pickTyped, tidy } from './typing-rules.js';
-import { hours, hoursMap, lately, names, offOn, ui, usualTimes } from './ui.js';
+import { OLD, hours, hoursMap, lately, names, offOn, ui, usualTimes } from './ui.js';
 import { COLUMNS, aim, boxId, boxText, inBox } from './view-sheet.js';
 
 const $=id=>document.getElementById(id), isBox=el=>!!el && !!el.classList && el.classList.contains('box'), spot=el=>({day:Number(el.dataset.day), course:el.dataset.course, slot:el.dataset.slot});
@@ -14,9 +14,9 @@ export function forgetUndo(){ past=[]; }
 
 // Everyone, by name, with the group they are in for this box
 function people(p){
-  const y=copy.year, off=offOn(y,copy.month,p.day), near=lately(y,copy.month), of={};
+  const y=copy.year, off=offOn(y,copy.month,p.day), near=lately(), of={};
   names().forEach(n=>{ of[n]={lately:near.has(n)}; });
-  near.forEach(n=>{ of[n]=of[n] || {lately:true}; }); copy.shifts.forEach(e=>{ of[e.name]=of[e.name] || {lately:true}; });
+  near.forEach(n=>{ of[n]=of[n] || {lately:true}; }); copy.shifts.forEach(e=>{ of[e.name]={lately:true}; });
   COLUMNS.forEach(c=>{ const e=inBox({day:p.day, ...c}); if(e && !(c.course===p.course && c.slot===p.slot)) of[e.name].why=c.course+' '+c.slot; });
   return Object.keys(of).sort((a,b)=>a.localeCompare(b)).map(name=>({name, why:of[name].why, group:of[name].why?'busy':off.includes(name)?'off':of[name].lately?'free':'other'}));
 }
@@ -24,10 +24,10 @@ function people(p){
 // The whole list is only made for the box someone is in
 function fill(el){
   const p=spot(el), e=inBox(p), list=people(p), times=usualTimes(p), map=hoursMap(copy.year,true), h=n=>hours((map[n]||{})[copy.month]);
-  const option=(value,text,more)=>`<option value="${esc(value)}"${more||''}>${esc(text)}</option>`, group=(label,inside)=>inside?`<optgroup label="${esc(label)}">${inside}</optgroup>`:'';
+  const option=(value,text,more)=>`<option value="${esc(value)}"${more||''}>${esc(text)}</option>`, group=(label,inside)=>inside?`<optgroup label="${esc(label)}"${label===OLD?' class="old"':''}>${inside}</optgroup>`:'';
   const those=(g,label)=>group(label,list.filter(x=>x.group===g && !(e && x.name===e.name)).map(x=>option(x.name+'|'+times[0], x.name+(x.why?', '+x.why:h(x.name)?', '+h(x.name):''), g==='busy'?' disabled':'')).join(''));
   el.innerHTML=option('','Nobody')+(e?option(e.name+'|'+(e.shift||''),boxText(e))+group('Hours for '+e.name,times.filter(t=>t!==e.shift).map(t=>option(e.name+'|'+t,e.name+' '+t)).join('')+option('?hours','Other hours…')):'')
-    +those('free','Free that day')+those('off','Asked for the day off')+those('busy','Already working')+those('other','Not working lately')+group('Not in the list',option('?new','Add someone new…'));
+    +those('free','Free that day')+those('off','Asked for the day off')+those('busy','Already working')+those('other',OLD)+group('Not in the list',option('?new','Add someone new…'));
   el.value=e?e.name+'|'+(e.shift||''):''; look(el);
 }
 // A box with nobody in it hides the word Nobody. That goes as soon as there is a name

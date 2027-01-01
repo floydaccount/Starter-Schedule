@@ -3,7 +3,7 @@
 import { COURSES, SLOTS, dateOf, dayOf, daysIn, inOrder, known } from './data.js';
 import { changeList, copy, isOpen } from './edit.js';
 import { esc } from './escape.js';
-import { DAYS, crew, dayNotes, hasRoom, hours, hoursMap, isNow, isPhone, lately, monthShifts, names, needing, noteLines, nothing, notesOf, offOn, short, ui } from './ui.js';
+import { DAYS, OLD, crew, dayNotes, hasRoom, hours, hoursMap, isNow, isPhone, lately, monthShifts, names, needing, noteLines, nothing, notesOf, offOn, short, ui } from './ui.js';
 import { sheet } from './view-sheet.js';
 
 export const key='<p class="key only-wide"><i class="links"></i>Links <i class="harbor"></i>Harbor</p>';
@@ -16,8 +16,8 @@ function page(edit){
   // In Edit Schedule a name can also be pressed, to put it in the chosen box. People without hours are needed there too
   const pick=n=>`<div class="who" data-name="${esc(n)}" data-hours="${time(n)}"><input type="checkbox" id="tick-${esc(n)}" data-who="${esc(n)}" aria-label="Show ${esc(n)}"${ui.show.includes(n)?' checked':''}${works.includes(n)?'':' disabled'}><button data-act="pick" data-name="${esc(n)}"><span>${esc(n)}</span><small>${time(n)}</small></button></div>`;
   const wide=edit && !isPhone(), every=`<label class="every"><input type="checkbox" id="tick-everyone" data-who=""${ui.show.length?'':' checked'}><span>Everyone</span></label>`;
-  const near=wide?lately(year,month):null, everyone=wide?[...new Set(works.concat(others))].sort():[], lists=[everyone.filter(n=>near.has(n) || works.includes(n)), everyone.filter(n=>!near.has(n) && !works.includes(n))].filter((l,i)=>!i || l.length);
-  const ticks=`<div id="show-list">${every}${wide?lists.map(l=>l.map(pick).join('')).join('<p>Not working lately</p>'):works.map(n=>tick(n)).join('')+(others.length?`<p>No hours</p>${others.map(n=>tick(n,true)).join('')}`:'')}</div>`;
+  const near=wide?lately():null, everyone=wide?[...new Set(works.concat(others))].sort():[], lists=[everyone.filter(n=>near.has(n) || works.includes(n)), everyone.filter(n=>!near.has(n) && !works.includes(n))].filter((l,i)=>!i || l.length);
+  const ticks=`<div id="show-list">${every}${wide?lists.map(l=>l.map(pick).join('')).join(`<p>${OLD}</p>`):works.map(n=>tick(n)).join('')+(others.length?`<p>No hours</p>${others.map(n=>tick(n,true)).join('')}`:'')}</div>`;
   const need=needs.length?`<button class="btn plain need" data-act="nextOpen"${isOpen(year,month) && !copy.saving?'':' disabled'}>${needs.length===1?'1 day needs':needs.length+' days need'} someone</button>`:'';
   const lines=(wide?'':key)+(edit?`<p class="how">${wide?'Press a box and choose a name, or type its first letters.':'Press a shift to change it, or + to add one.'}</p>`:'');
   const main=wide?sheet(ui.show):calendar(ui.show,edit);

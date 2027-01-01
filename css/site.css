@@ -12,7 +12,7 @@ button:disabled{cursor:default;}
 :focus-visible{outline:3px solid var(--links);outline-offset:2px;}
 h1{font-size:26px;color:var(--green);line-height:1.2;margin-bottom:8px;}
 h2{font-size:21px;color:var(--green);margin-bottom:8px;}
-select{min-height:44px;border:1px solid var(--soft);border-radius:4px;background-color:var(--card);padding:0 8px;} option,optgroup{background:var(--card);color:var(--ink);}
+select{min-height:44px;border:1px solid var(--soft);border-radius:4px;background-color:var(--card);padding:0 8px;} option,optgroup{background:var(--card);color:var(--ink);} .old,.old option,.sheet .box .old,.sheet .box .old option,#show-list p ~ .who button{color:#7b7f76;}
 b.links,.note.links{color:var(--links);} b.harbor,.note.harbor{color:var(--harbor);}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;}
 .foot{text-align:center;} .foot button + button{margin-left:24px;} .empty{color:var(--soft);padding:12px;}

@@ -57,9 +57,10 @@ export function hoursMap(y,mine){
 }
 export const hours=c=>c&&c.n?`${Math.round(c.h*10)/10}h (${c.n})`:'';
 
-// Everyone with a shift in the 75 days around the start of the month. The others are old names, or people who stopped
-export function lately(y,m){
-  const first=dateOf(y,m,1), out=new Set(); [y-1,y].forEach(Y=>yearShifts(Y,true).forEach(e=>{ if(Math.abs(first-dateOf(Y,e.month,dayOf(e)))<75*864e5) out.add(e.name); })); return out;
+// Everyone with a shift in the last 30 days or still to come. The others are old names, or people who stopped, and go at the end of every list of names
+export const OLD='No shifts in the last 30 days';
+export function lately(){
+  const t=now(), from=dateOf(t.year,t.month,t.day)-30*864e5, out=new Set(); [-1,0,1].forEach(i=>yearShifts(t.year+i,true).forEach(e=>{ if(dateOf(t.year+i,e.month,dayOf(e))>=from) out.add(e.name); })); return out;
 }
 // The notes of one day
 export const notesOn=(y,m,d,mine)=>notesOf(y,m,mine).filter(n=>Number(n.day)===d);

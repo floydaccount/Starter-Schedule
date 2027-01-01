@@ -1,12 +1,13 @@
 // My Shifts: what a starter opens the site for. The next shifts and today's crew, then the month with their own shifts standing out.
-import { dateOf, dayOf } from './data.js';
+import { dateOf, dayOf, isReading, known } from './data.js';
 import { esc } from './escape.js';
-import { coming, crew, hasRoom, hours, hoursMap, names, noteLines, nothing, notesOn, now, short, ui, yearShifts } from './ui.js';
+import { OLD, coming, crew, hasRoom, hours, hoursMap, lately, names, noteLines, nothing, notesOn, now, short, ui, yearShifts } from './ui.js';
 import { calendar, key, listButtons } from './view-schedule.js';
 
 export function whoAreYou(){
-  const list=names(); if(!list.length) return '<div class="small">'+nothing('Getting the names…')+'</div>';
-  return `<form id="who-form" class="small"><h1>Who are you?</h1><select id="my-name" required aria-label="Your name"><option value="">Choose your name</option>${list.map(n=>`<option value="${esc(n)}">${esc(n)}</option>`).join('')}</select><button class="btn">Open my shifts</button><button type="button" class="link" data-act="notListed">I’m not on the list</button></form>`;
+  const year='year|'+now().year, list=names(); if(!list.length || (isReading(year) && !known(year))) return '<div class="small">'+nothing('Getting the names…')+'</div>';
+  const near=lately(), some=(keep)=>list.filter(keep).map(n=>`<option value="${esc(n)}">${esc(n)}</option>`).join(''), old=near.size?some(n=>!near.has(n)):'';
+  return `<form id="who-form" class="small"><h1>Who are you?</h1><select id="my-name" required aria-label="Your name"><option value="" hidden>Choose your name</option>${old?some(n=>near.has(n))+`<optgroup class="old" label="${OLD}">${old}</optgroup>`:some(()=>true)}</select><button class="btn">Open my shifts</button><button type="button" class="link" data-act="notListed">I’m not on the list</button></form>`;
 }
 
 const daysTo=e=>{ const t=now(); return Math.round((dateOf(e.y,e.month,e.d)-dateOf(t.year,t.month,t.day))/864e5); };
