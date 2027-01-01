@@ -2,27 +2,31 @@
 import { everythingChanged, fetchNow, isReading, known } from './data.js';
 import { changeList, changes, closeMonth, copy, discardChanges, forgetSave, isOpen, moveToNew, noteChanges, openMonth, saveMonth, setNote, setShift, undoSave } from './edit.js';
 import { esc } from './escape.js';
+import { closeNames, discardNames, nameAnswers, namesBusy, nm, pickLikely, previewNames, rename, saveNames, showNames, undoNames } from './names.js';
 import { discardOff, offCount, saveOff, switchDay } from './off.js';
 import { changeNote, forgetUndo, startTyping } from './sheet-typing.js';
 import { alike, needsWord, tidy } from './typing-rules.js';
+import { tool } from './tools.js';
 import { FIRST_YEAR, clock, isNow, isPhone, monthList, names, needing, now, short, ui } from './ui.js';
 import { changesForm, chosenHours, fixForm, hoursForm, moveEnd, nearForm, newForm, noteForm, othersThatDay } from './view-fix.js';
+import { answer, closeUpload, isBusy, preview, publish, takeFile, undoUpload, up } from './upload.js';
 import { bar } from './view-bar.js';
 import { hoursView } from './view-hours.js';
 import { myShifts, whoAreYou } from './view-my.js';
 import { editSchedule, notesList, schedule, shiftList } from './view-schedule.js';
+import { nameTable, namesPreview, spellForm } from './view-names.js';
 import { askOff, whoIsOff } from './view-off.js';
 import { aim, boxId, doubts, inBox } from './view-sheet.js';
+import { tools } from './view-tools.js';
 
 const $=id=>document.getElementById(id), PASSWORDS={wilddunes:'starter', schedule:'admin'}, ME='starter-schedule|me', ask=$('ask');
 // What only one login has comes first, so Schedule, Days Off and Hours are in the same place for everyone
 const BOTH={schedule:'Schedule', off:'Days Off', hours:'Hours'}, TABS={starter:{my:'My Shifts', ...BOTH}, admin:{tools:'Tools', edit:'Edit Schedule', ...BOTH}};
 
 // ---- drawing ----
-const soon=title=>`<div class="small"><h1>${title}</h1><p class="empty">Not in this trial version yet.</p></div>`;
 const SCREENS={
   my:()=>ui.who?myShifts():whoAreYou(), schedule, edit:editSchedule, hours:hoursView, off:()=>ui.role==='admin'?whoIsOff():ui.who?askOff():whoAreYou(),
-  tools:()=>soon('Tools')
+  tools
 };
 const shown={}; // what each part of the page holds now. Drawing the same again would close a list that is open
 function put(id, html){ if(shown[id]!==html){ shown[id]=html; $(id).innerHTML=html; return true; } }
@@ -34,12 +38,22 @@ function draw(){
   drawMonth(); drawStatus(); drawSave();
   put('tabs',Object.entries(TABS[ui.role]).map(([k,v])=>`<button data-act="tab" data-tab="${k}" data-name="${v}"${k===ui.tab?' class="on" aria-current="page"':''}>${v.replace(' Schedule','<span class="only-wide"> Schedule</span>')}</button>`).join(''));
   $('tabs').className=ui.role; document.body.dataset.screen=ui.tab;
-  ui.stale=ui.typing; if(!ui.typing && put('screen',SCREENS[ui.tab]()) && id && $(id)) $(id).focus({preventScroll:true}); // a list that is open, or half typed, isn't drawn away
+  ui.stale=ui.typing; if(!ui.typing && putScreen() && id && $(id)) $(id).focus({preventScroll:true}); // a list that is open, or half typed, isn't drawn away
   ui.drawing=false; if(ui.box && !(document.activeElement && document.activeElement.id===boxId(ui.box))){ ui.box=null; ui.typing=false; } if(ui.tab==='edit') aim();
   if(menu && $('show-list')) $('show-list').scrollTop=down;
   const again=wrap && $(wrap.id); if(again && again!==wrap && shown.at===ui.year+ui.month){ again.scrollLeft=left; again.scrollTop=top; } // sorting or marking a day doesn't move a long table
   shown.at=ui.year+ui.month;
   if(ui.jump) toDay();
+}
+// The boxes for the upload password and the workbook are always the same ones, so drawing the page again doesn't empty them
+const toolForm=$('tool-form');
+function putScreen(){
+  const new_=put('screen',SCREENS[ui.tab]()), here=$('tool-form-here'); if(!here) return new_;
+  const upload=tool.which==='upload', busy=isBusy() || namesBusy(); if(toolForm.parentNode!==here) here.append(toolForm); toolForm.hidden=false;
+  $('tool-say').textContent=tool.say; $('tool-file-row').hidden=!upload; $('tool-pw').disabled=$('tool-file').disabled=busy;
+  $('tool-go').hidden=upload?!up.file || !!up.preview:!!nm.review; $('tool-go').textContent=upload?'Show the month':'Show the names'; $('tool-go').disabled=busy;
+  document.querySelectorAll('.tools select, .tool-side .lists button').forEach(x=>{ x.disabled=busy; });
+  return new_;
 }
 // Hours shows a whole year on a computer, so there the choice is a year. A phone shows the chosen month first
 const byYear=()=>ui.tab==='hours' && !isPhone();
@@ -123,7 +137,7 @@ ask.addEventListener('pointerdown',e=>{ began=outside(e); });
 ask.addEventListener('click',e=>{ if(began && outside(e) && !ui.clash.length) ask.close(); });
 ask.addEventListener('cancel',e=>{ if(ui.clash.length) e.preventDefault(); }); // each clash needs an answer
 ask.addEventListener('close',()=>draw());
-window.addEventListener('beforeunload',e=>{ if(ui.typing) document.activeElement.blur(); if(changes() || offCount() || copy.saving || ui.off.save==='saving') e.preventDefault(); });
+window.addEventListener('beforeunload',e=>{ if(ui.typing) document.activeElement.blur(); if(changes() || offCount() || nameAnswers() || isBusy() || namesBusy() || copy.saving || ui.off.save==='saving') e.preventDefault(); });
 
 function save(then, sure){
   after=then || null;
@@ -199,6 +213,25 @@ const ACT={
     if(!names().includes(d.name)) ui.fine.push(d.name);
     ask.close(); typing.place(asking,d.name);
   },
+  // Tools
+  tool:d=>{ tool.which=d.which; tool.say=''; draw(); if(d.which==='names' && !nm.review && $('tool-pw').value) showNames(); },
+  upRetry:()=>preview(up.tab),
+  upPublish:()=>publish(),
+  upCheck:()=>up.unsure(),
+  upClose:()=>{ if(up.state!=='undone') $('tool-file').value=''; closeUpload(); },
+  upUndoNow:()=>{ if(ask.open) ask.close(); undoUpload(); },
+  upUndo:()=>open(`<h2>Undo this upload?</h2><p>${esc(up.preview.month+' '+up.preview.year)} goes back to how it was before.</p><button class="btn" data-act="upUndoNow">Undo it</button><button class="btn plain" data-act="closeAsk">Keep it</button>`),
+  seeMonth:()=>{ const p=up.preview; go('schedule'); toMonth(p.year,p.month); },
+  nmShow:()=>showNames(),
+  nmClose:()=>closeNames(),
+  nmCheck:()=>nm.unsure(),
+  nmDiscard:()=>discardNames(),
+  nmPreview:()=>previewNames().then(showPreview),
+  nmSave:()=>{ if(ask.open) ask.close(); saveNames().then(showPreview); },
+  nmUndoNow:()=>{ if(ask.open) ask.close(); undoNames(); },
+  nmUndo:()=>open(`<h2>Undo the last change?</h2><p>The old names come back in every month.</p><button class="btn" data-act="nmUndoNow">Undo it</button><button class="btn plain" data-act="closeAsk">Keep it</button>`),
+  nameSort:d=>{ const s=nameTable.sort; nameTable.sort={by:d.by, down:s.by===d.by?!s.down:d.by!=='name'}; draw(); },
+  openCheck:d=>{ const c=nm.review.checks[d.i]; leaving(()=>{ go('edit'); toMonth(Number(c.year),c.month); if(c.day) ui.day=Number(c.day); }, copy.month===c.month && copy.year===Number(c.year)); },
   saveAnyway:()=>{ ask.close(); save(after,true); },
   discard:()=>{ const n=changes(); open(`<h2>Discard ${n===1?'this change':'these '+n+' changes'}?</h2><p>${esc(copy.month)} goes back to what everyone sees now.</p><button class="btn" data-act="discardAll">Discard ${n===1?'it':'them'}</button><button class="btn plain" data-act="closeAsk">Keep ${n===1?'it':'them'}</button>`); },
   discardAll:()=>{ discardChanges(); forgetUndo(); ui.save=''; ask.close(); read(); },
@@ -214,7 +247,10 @@ const ACT={
   askThrow:()=>{ ask.close(); closeMonth(); ui.save=''; after(); },
   closeAsk:()=>ask.close()
 };
+function showPreview(ready){ if(ready) open(namesPreview()); }
 const CHANGE={
+  'tool-file':()=>takeFile($('tool-file').files[0]),
+  'up-tab':v=>preview(v),
   month:v=>{ const p=v.split('|'); if(p[1]) toMonth(Number(p[0]),p[1]); else toYear(Number(v)); },
   'fix-slot':v=>{ const p=v.split('|'); Object.assign(fixing,{course:p[0], slot:p[1]}); open(fixForm(fixing)); fixRows(); $('fix-slot').focus(); },
   'fix-who':()=>{ $('fix-both').checked=false; fixRows(); if(picked('fix-who','fix-someone')) $('fix-new').focus(); },
@@ -225,6 +261,8 @@ const CHANGE={
   'show-pw':()=>{ $('pw').type=$('show-pw').checked?'text':'password'; }
 };
 const SUBMIT={
+  'tool-form':()=>{ if(tool.which==='names') showNames(); else if(!up.preview && up.file) preview(); else if(!up.file) $('tool-file').focus(); },
+  'spell-form':()=>{ const to=tidy($('spell-name').value); if(!to){ $('spell-say').textContent='Type the name first.'; return; } rename($('spell-form').dataset.from,to); ask.close(); },
   login:()=>{
     const role=PASSWORDS[$('pw').value];
     if(!role){ $('login-error').textContent='That password didn’t work. Check capital letters.'; return; }
@@ -251,10 +289,19 @@ const nameIn=p=>inBox(p).name, typing=startTyping(draw,()=>save(),tickWho,(what,
 document.addEventListener('toggle',e=>{ if(e.target.id==='show' && e.target.isConnected) ui.picking=e.target.open; },true);
 document.addEventListener('pointerdown',e=>{ if(ui.picking && $('show') && !e.target.closest('#show')) $('show').open=ui.picking=false; });
 document.addEventListener('keydown',e=>{ if(e.key==='Escape' && ui.picking && $('show')){ $('show').open=ui.picking=false; $('show-summary').focus(); } });
-document.addEventListener('change',e=>{ if('who' in e.target.dataset) tickWho(e.target.dataset.who,e.target.checked); else if(CHANGE[e.target.id]) CHANGE[e.target.id](e.target.value); });
+document.addEventListener('change',e=>{
+  const d=e.target.dataset, v=e.target.value;
+  if('who' in d) tickWho(d.who,e.target.checked); else if('answer' in d) answer(d.answer,v); else if('likely' in d) pickLikely(nm.review.likely[d.likely],v);
+  else if('rename' in d){ if(v!=='?') rename(d.rename,v); else { shown.screen=''; draw(); open(spellForm(d.rename)); $('spell-name').select(); } } else if(CHANGE[e.target.id]) CHANGE[e.target.id](v);
+});
+// A workbook can also be dropped on the page
+document.addEventListener('dragover',e=>{ if(ui.tab==='tools') e.preventDefault(); });
+document.addEventListener('drop',e=>{ if(ui.tab!=='tools') return; e.preventDefault(); const f=e.dataTransfer.files; if(tool.which!=='upload' || !f.length) return; $('tool-file').files=f; takeFile(f[0]); });
 document.addEventListener('submit',e=>{ e.preventDefault(); SUBMIT[e.target.id](); });
 window.addEventListener('popstate',e=>{ if(e.state && ui.role){ if(ask.open && !ui.clash.length) ask.close(); go(e.state.tab,true); read(); } });
 document.addEventListener('visibilitychange',()=>{ if(!document.hidden && ui.role) read(); });
+
+tool.draw=draw;
 
 // ---- opening ----
 function remember(){ // the scheduler is asked for the password again when the browser is reopened

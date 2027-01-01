@@ -5,31 +5,36 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#1a3a1a">
 <title>Starter Schedule</title>
-<link rel="stylesheet" href="css/site.css?v=5d4df2d5">
+<link rel="stylesheet" href="css/site.css?v=1f3c7360">
 <!-- Browsers keep files for a while, so an update could mix old and new ones. The v= changes with every update.
      tests/site.test.mjs checks that every module is listed here and says what v should be. -->
 <script type="importmap">
 { "imports": {
-  "./js/backend.js": "./js/backend.js?v=5d4df2d5",
-  "./js/config.js": "./js/config.js?v=5d4df2d5",
-  "./js/data.js": "./js/data.js?v=5d4df2d5",
-  "./js/edit.js": "./js/edit.js?v=5d4df2d5",
-  "./js/escape.js": "./js/escape.js?v=5d4df2d5",
-  "./js/names-rules.js": "./js/names-rules.js?v=5d4df2d5",
-  "./js/off.js": "./js/off.js?v=5d4df2d5",
-  "./js/sheet-typing.js": "./js/sheet-typing.js?v=5d4df2d5",
-  "./js/typing-rules.js": "./js/typing-rules.js?v=5d4df2d5",
-  "./js/ui.js": "./js/ui.js?v=5d4df2d5",
-  "./js/view-bar.js": "./js/view-bar.js?v=5d4df2d5",
-  "./js/view-fix.js": "./js/view-fix.js?v=5d4df2d5",
-  "./js/view-hours.js": "./js/view-hours.js?v=5d4df2d5",
-  "./js/view-my.js": "./js/view-my.js?v=5d4df2d5",
-  "./js/view-off.js": "./js/view-off.js?v=5d4df2d5",
-  "./js/view-schedule.js": "./js/view-schedule.js?v=5d4df2d5",
-  "./js/view-sheet.js": "./js/view-sheet.js?v=5d4df2d5"
+  "./js/backend.js": "./js/backend.js?v=1f3c7360",
+  "./js/config.js": "./js/config.js?v=1f3c7360",
+  "./js/data.js": "./js/data.js?v=1f3c7360",
+  "./js/edit.js": "./js/edit.js?v=1f3c7360",
+  "./js/escape.js": "./js/escape.js?v=1f3c7360",
+  "./js/names-rules.js": "./js/names-rules.js?v=1f3c7360",
+  "./js/names.js": "./js/names.js?v=1f3c7360",
+  "./js/off.js": "./js/off.js?v=1f3c7360",
+  "./js/sheet-typing.js": "./js/sheet-typing.js?v=1f3c7360",
+  "./js/tools.js": "./js/tools.js?v=1f3c7360",
+  "./js/typing-rules.js": "./js/typing-rules.js?v=1f3c7360",
+  "./js/ui.js": "./js/ui.js?v=1f3c7360",
+  "./js/upload.js": "./js/upload.js?v=1f3c7360",
+  "./js/view-bar.js": "./js/view-bar.js?v=1f3c7360",
+  "./js/view-fix.js": "./js/view-fix.js?v=1f3c7360",
+  "./js/view-hours.js": "./js/view-hours.js?v=1f3c7360",
+  "./js/view-my.js": "./js/view-my.js?v=1f3c7360",
+  "./js/view-names.js": "./js/view-names.js?v=1f3c7360",
+  "./js/view-off.js": "./js/view-off.js?v=1f3c7360",
+  "./js/view-schedule.js": "./js/view-schedule.js?v=1f3c7360",
+  "./js/view-sheet.js": "./js/view-sheet.js?v=1f3c7360",
+  "./js/view-tools.js": "./js/view-tools.js?v=1f3c7360"
 } }
 </script>
-<script type="module" src="js/main.js?v=5d4df2d5"></script>
+<script type="module" src="js/main.js?v=1f3c7360"></script>
 </head>
 <body>
 <form id="login">
@@ -55,6 +60,13 @@
   <p class="foot only-phone"><button class="link" data-act="signOut">Sign out</button></p>
   <div id="save-bar" hidden></div>
 </div>
+<form id="tool-form" hidden>
+  <label for="tool-pw">Upload password</label>
+  <input type="password" id="tool-pw" autocomplete="off" autocapitalize="none">
+  <p id="tool-say" role="alert"></p>
+  <div id="tool-file-row"><label for="tool-file">Excel workbook</label><input type="file" id="tool-file" accept=".xlsx,.xlsm,.xls"></div>
+  <button class="btn" id="tool-go" hidden></button>
+</form>
 <dialog id="ask"></dialog>
 </body>
 </html>
