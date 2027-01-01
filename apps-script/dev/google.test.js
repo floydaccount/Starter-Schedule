@@ -96,6 +96,33 @@ googleTest('a save that cannot be put back says so, and Undo repairs it', async 
   await hook('reset', {tabs: TABS});
 });
 
+googleTest('after a save that stopped partway, Undo still brings back the month from before it', async () => {
+  const requests = {
+    publish: upload('publishUpload', file({1: {links: 'Cal C 7-3', notes: 'New'}}), {tab: 'March'}),
+    other: upload('publishUpload', file({1: {links: 'Cal C 9-5', notes: 'Newer'}}), {tab: 'March'}),
+    undo, clear: {action: 'clearMonth', month: 'March', year: 2027}
+  };
+  const step = (request, write = 0, forGood = true) => ({request, write, forGood});
+  const runs = [
+    [step('publish', 2), step('publish'), step('undo')],
+    [step('publish', 2), step('publish', 1), step('publish', 1, false), step('publish'), step('undo')],
+    [step('publish'), step('undo', 1), step('publish'), step('undo')],
+    // Once the month is whole again, the next publish backs it up as usual.
+    [step('publish', 4), step('publish'), step('other'), step('undo')],
+    [step('publish', 2), step('undo'), step('publish'), step('other'), step('undo')],
+    [step('publish', 2), step('clear'), step('publish'), step('undo')]
+  ];
+  assert.deepEqual(await hook('runSteps', {tabs: TABS, requests, runs}), [
+    {replies: ['PARTIAL', 'success', 'success'], restored: 2, asBefore: true},
+    {replies: ['PARTIAL', 'PARTIAL', 'SERVER', 'success', 'success'], restored: 2, asBefore: true},
+    {replies: ['success', 'PARTIAL', 'success', 'success'], restored: 2, asBefore: true},
+    {replies: ['PARTIAL', 'success', 'success', 'success'], restored: 62, asBefore: false},
+    {replies: ['PARTIAL', 'success', 'success', 'success', 'success'], restored: 62, asBefore: false},
+    {replies: ['PARTIAL', 'success', 'success', 'success'], restored: 0, asBefore: false}
+  ]);
+  await hook('reset', {tabs: TABS});
+});
+
 googleTest('publish, new starters and nicknames, then undo', async () => {
   const before = await contents();
   const days = {1: {links: 'Zed Z 7-3, Bennie 9-6', notes: '=1+1'}, 2: {notes: '11:00'}, 3: {notes: '@home - 7-3'}, 4: {notes: 'L- +5 carts'}};
@@ -402,6 +429,30 @@ googleTest('names: a real merge changes 39 of the 1,363 real shifts', async () =
   assert.deepEqual(await names('undoNames'), {status: 'success', restored: 39, skipped: 0});
   assert.deepEqual((await contents())[SCHEDULE].map(r => r.slice(0, 7)), before[SCHEDULE]);
 }, fixtures);
+
+googleTest('shifts typed by hand and repeated requests are answered as in the live script', async () => {
+  // Sheets turns most of these into dates, numbers or errors. The page shows them as the Sheet does.
+  const texts = ['7-3', '9', 'TRUE', '=1+1', '11:00', '=1/0', 'S:8-4', '8:30-5', ''];
+  const rows = texts.map((text, i) => shiftRow(i + 1, 'March', 'Links', 'Early', 'Ann A', '7-3', 2027));
+  const typed = texts.map((text, i) => ({tab: SCHEDULE, row: i + 2, column: 6, text}));
+  const submit = (name, days, year = '2027') => ({action: 'submitRequest', name, month: 'July', days, year});
+  const requests = [{action: 'getSchedule', month: 'March', year: '2027'}, {action: 'getSchedule', month: 'March'},
+    submit('Ann A', '1,2,3'), submit('Ben B', '2'), submit('Ann A', '3,4,4'), submit('Cal C', '5'), submit('Ann A', '9', ''), submit('Ben B', ''), submit('Ann A', '1,2,3,4,5,6,7,8,9,10'), {action: 'getRequests', month: 'July', year: '2027'}, submit('Ann A', ''), {action: 'getRequests', month: 'July'}];
+  const report = await hook('compareWithLive', {tabs: {...NAME_TABS, [SCHEDULE]: [HEADERS[SCHEDULE], ...rows]}, typed, requests});
+  assert.deepEqual(report.filter(r => !r.same), []);
+}, fixtures);
+
+googleTest('an answer makes no more trips to the Sheet than it needs', async () => {
+  await hook('reset', {tabs: NAME_TABS});
+  const submit = days => ({action: 'submitRequest', name: 'Ann A', month: 'July', days, year: '2027'});
+  const requests = [{action: 'getSchedule', month: 'March', year: '2027'}, {action: 'getYear', year: '2027'}, {action: 'getRoster'}, submit('1,2,3,4,5,6,7,8'), submit(''), upload('previewUpload', file())];
+  const [month, year, roster, asked, cleared, preview] = await hook('countTrips', {requests});
+  const once = tab => ({['open ' + tab]: 1, getDataRange: 1, getValues: 1});
+  assert.deepEqual([month, year, roster], [once(SCHEDULE), once(SCHEDULE), once('Starters')]);
+  assert.deepEqual(asked, {...once('Requests'), setNumberFormat: 1, setValues: 1, deleteRows: 1});
+  assert.deepEqual(cleared, {...once('Requests'), deleteRows: 1});
+  assert.deepEqual(preview, {['open ' + SCHEDULE]: 1, ['open ' + NOTES]: 1, 'open Starters': 1, getDataRange: 3, getValues: 3}, 'a preview has no use for the backups');
+});
 
 googleTest('the real December and January workbooks, start to finish', async () => {
   const fileBase64 = fs.readFileSync(path.join(fixtures, 'workbook.xlsx')).toString('base64');

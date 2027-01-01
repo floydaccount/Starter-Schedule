@@ -25,6 +25,8 @@ It may only open that Sheet, so it cannot reach the real schedule.
 - `node apps-script/dev/google.js push` copies the current backend there and waits until Google serves it.
 - `node apps-script/dev/google.js reset` fills the test Sheet with the real months, for trying the web page.
   Add a month to leave it out: `reset January 2027`.
+- `node apps-script/dev/google.js time` times the answers the page asks for, from outside and inside the script.
+  Google's own delays vary by a second or more, so compare the times inside the script, or ask old and new code in turns.
 - `node apps-script/dev/google.js url` prints its address.
 
 The tests replace what is in the test Sheet, so don't run them while someone is trying the page against it.
