@@ -587,6 +587,37 @@ googleTest('Edit Schedule: a save that breaks partway changes nothing, or can be
   await hook('reset', {tabs: TABS});
 });
 
+googleTest('days off: two people saving at once keep each other\'s, and nothing is half saved', async () => {
+  await hook('reset', {tabs: TABS});
+  const before = await contents();
+  const save = (...changes) => ({action: 'saveDaysOff', changes: changes.map(([name, add, remove, month = 'March']) => ({year: 2027, month, name, add, remove}))});
+  const days = async month => JSON.parse((await getJson({action: 'getRequests', year: 2027, ...(month && {month})})).text);
+  assert.deepEqual(await days(), {status: 'success', requests: {March: {'Ann A': [4], 'Ben B': [4]}}});
+
+  // Google can make one wait longer than the test project allows. The page sends it again then.
+  const send = async request => {
+    for (let i = 0; i < 5; i++) { const reply = await post(request); if (reply.code !== 'BUSY') return reply; }
+  };
+  const both = [save(['Ann A', [5, 6], []]), save(['Ann A', [20], [4]], ['Ben B', [1], [4], 'March'], ['Cal C', [30], [], 'June'])];
+  assert.deepEqual(await Promise.all(both.map(send)), [{status: 'success'}, {status: 'success'}]);
+  const after = await contents();
+  const requests = (await days()).requests;
+  assert.deepEqual([requests.March['Ann A'].sort((a, b) => a - b), requests.March['Ben B'], requests.June], [[5, 6, 20], [1], {'Cal C': [30]}]);
+  assert.deepEqual((await days('June')).requests, requests.June);
+  assert.deepEqual(after.Requests.slice(1).map(r => r[4]), Array(5).fill(2027));
+  assert.deepEqual([after[SCHEDULE], after[NOTES], after.Starters], [before[SCHEDULE], before[NOTES], before.Starters]);
+
+  const refused = await Promise.all([both[1], save(['Ann A', [7], []], ['Nobody', [7], []]), save(['Ann A', [32], []])].map(send));
+  assert.deepEqual(refused.map(r => r.code || r.status), ['success', 'INVALID', 'INVALID']);
+  assert.deepEqual(await contents(), after);
+
+  // A write that fails is put back. If that fails too, sending it again finishes it.
+  const step = (write, forGood) => ({request: 'save', write, forGood});
+  const [once, twice] = await hook('runSteps', {tabs: TABS, requests: {save: both[1]}, runs: [[step(1, false)], [step(1, true), step(0)]]});
+  assert.deepEqual([once.replies, twice.replies], [['SERVER'], ['PARTIAL', 'success']]);
+  assert.deepEqual((await days()).requests, {March: {'Ann A': [20], 'Ben B': [1]}, June: {'Cal C': [30]}});
+});
+
 googleTest('the real December and January workbooks, start to finish', async () => {
   const fileBase64 = fs.readFileSync(path.join(fixtures, 'workbook.xlsx')).toString('base64');
   await hook('reset', {tabs: realTabs('January 2027')});

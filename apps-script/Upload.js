@@ -44,13 +44,14 @@ var PASSWORD_ACTIONS = {
   saveNames: function(request) { return saveNames(request); },
   undoNames: function(request) { return undoNames(request); }
 };
-// Saving from Edit Schedule asks for no password yet, like the older ways to save a month.
+// Saving from Edit Schedule and Request Days Off asks for no password yet, like the older ways to save.
 var OPEN_ACTIONS = {
   saveMonth: function(request) { return saveMonth(request); },
-  undoMonth: function(request) { return undoMonth(request); }
+  undoMonth: function(request) { return undoMonth(request); },
+  saveDaysOff: function(request) { return saveDaysOff(request); }
 };
 
-// The upload, names or Edit Schedule request in a POST body, or null. The password is only ever accepted here, never from a URL.
+// The request in a POST body, if it is one of those above, or null. The password is only ever accepted here, never from a URL.
 function uploadRequest(e) {
   var body = null;
   try {

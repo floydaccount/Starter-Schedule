@@ -154,6 +154,7 @@ function handleAction(e) {
       var sheet = ss.getSheetByName('Requests');
       var month = params.month;
       var data = sheet.getDataRange().getValues();
+      if (!month) return out({status:'success', requests:daysOffByMonth(data.slice(1), year)});
       var requests = {};
       for (var i = 1; i < data.length; i++) {
         var ry = data[i][4];

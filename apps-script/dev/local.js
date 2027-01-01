@@ -6,7 +6,7 @@ const path = require('path');
 const vm = require('vm');
 const zlib = require('zlib');
 
-const FILES = ['Code.js', 'Xlsx.js', 'Parser.js', 'Upload.js', 'Names.js', 'Month.js'];
+const FILES = ['Code.js', 'Xlsx.js', 'Parser.js', 'Upload.js', 'Names.js', 'Month.js', 'DaysOff.js'];
 
 // Stands in for Utilities.unzip. Real Google was compared with this on all three real workbooks.
 function unzip(bytes) {

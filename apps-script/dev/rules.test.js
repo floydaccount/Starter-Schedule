@@ -337,9 +337,37 @@ test('a new starter is listed once, in any spelling', () => {
   assert.deepEqual(added.rows, [...roster.table.rows, ['Pat S', '', '']]);
 });
 
+// ---------- Request Days Off ----------
+
+const DAYS_OFF = [['Ann A', 'March', 4, 'then', 2027], ['Ann A', 'March', 4, 'then', ''], ['Ann A', 'March', 5, 'then', 2026], ['Ben B', 'March', 4, 'then', 2027], ['Ann A', 'April', 4, 'then', 2027], ['Old Name ', 'March', 30, 'then', '']];
+const off = (name, add, remove, month = 'March') => ({year: 2027, month, name, add, remove});
+const changed = (...changes) => plain(backend.changeDays(DAYS_OFF, backend.readDayChanges(changes), 'now'));
+
+test('days off are added and removed one by one', () => {
+  assert.deepEqual(changed(off('Ann A', [4, 5, 6, 6], [])), [...DAYS_OFF, ['Ann A', 'March', 5, 'now', 2027], ['Ann A', 'March', 6, 'now', 2027]]);
+  assert.deepEqual(changed(off('Ann A', undefined, [4, 9])), DAYS_OFF.slice(2), 'also the row without a year, but nobody else\'s and no other month or year');
+  assert.deepEqual(changed(off('Old Name ', [], [30]), off('Ben B', [7], [4]), off('Ben B', [1], [], 'May')), [...DAYS_OFF.slice(0, 3), DAYS_OFF[4], ['Ben B', 'March', 7, 'now', 2027], ['Ben B', 'May', 1, 'now', 2027]]);
+  const again = [off('Ann A', [7], [4]), off('Ben B', [4], [4])];
+  const once = changed(...again);
+  assert.deepEqual(plain(backend.changeDays(once, backend.readDayChanges(again), 'later')), once, 'sending it twice does no harm');
+});
+
+test('days off that can\'t be right are refused', () => {
+  const wrong = [undefined, [], 'x', [null], [off('', [1], [])], [off(undefined, [1], [])], [off('Ann A', [32], [])], [off('Ann A', ['x'], [])], [off('Ann A', 5, [])], [off('Ann A', [], '5')], [off('Ann A', [1], [], 'Mar')], [{...off('Ann A', [1], []), year: undefined}]];
+  for (const changes of wrong) assert.throws(() => backend.readDayChanges(changes), {uploadCode: 'INVALID'}, JSON.stringify(changes));
+  const check = (...changes) => backend.checkStarters(backend.readDayChanges(changes), ['Ann A']);
+  check(off('Ann A', [1], []), off('Nobody', [], [1]));
+  assert.throws(() => check(off('Ann A', [1], []), off('Nobody', [1], [])), {message: 'Nothing was saved, because Nobody is not in the list of starters.'});
+});
+
+test('days off for a whole year', () => {
+  assert.deepEqual(plain(backend.daysOffByMonth([...DAYS_OFF, ['Ann A', '', 1, '', 2027]], 2027)), {March: {'Ann A': [4], 'Ben B': [4], 'Old Name ': [30]}, April: {'Ann A': [4]}});
+  assert.deepEqual(plain(backend.daysOffByMonth(DAYS_OFF, null)).March['Ann A'], [4, 5]);
+});
+
 test('only the live files can be uploaded by clasp', () => {
   const lines = fs.readFileSync(path.join(__dirname, '../.claspignore'), 'utf8').split(/\r?\n/).filter(Boolean);
-  assert.deepEqual(lines, ['**/**', '!appsscript.json', '!Code.js', '!Xlsx.js', '!Parser.js', '!Upload.js', '!Names.js', '!Month.js']);
+  assert.deepEqual(lines, ['**/**', '!appsscript.json', '!Code.js', '!Xlsx.js', '!Parser.js', '!Upload.js', '!Names.js', '!Month.js', '!DaysOff.js']);
 });
 
 // ---------- The real workbooks, when they are on this computer ----------

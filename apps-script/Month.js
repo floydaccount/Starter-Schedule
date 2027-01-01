@@ -133,7 +133,7 @@ function checkEdit(edit) {
   edit.base.shifts.concat(edit.base.notes).forEach(function(item) { was[JSON.stringify(item)] = true; });
   function isNew(item) { return !was[JSON.stringify(item)]; }
   function checkPlace(item) {
-    if (Math.floor(item.day) !== item.day || item.day < 1 || item.day > daysInMonth(edit.month, edit.year)) problems.push('One of the days is not in ' + edit.month + ' ' + edit.year + '.');
+    if (!isDayOf(item.day, edit.month, edit.year)) problems.push('One of the days is not in ' + edit.month + ' ' + edit.year + '.');
     else if (COURSES.indexOf(item.course) < 0) problems.push(dayLabel(edit.month, item.day) + ': "' + item.course + '" is not a course.');
     else return true;
   }
